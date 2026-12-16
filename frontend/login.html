@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>DBS | Account Access</title>
+    <link rel="stylesheet" href="assets/login.css">
+    <!-- Google Fonts for clean typography -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <!-- FontAwesome for crisp icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+</head>
+<body>
+
+    <div class="auth-container">
+        <!-- Left Side: Brand Showcase -->
+        <div class="brand-panel">
+            <div class="brand-content">
+                <div class="logo">
+                    <i class="fa-solid fa-bolt"></i> DBS
+                </div>
+                <h1>Powering Your Experience.</h1>
+                <p>Sign in to track your orders, manage warranties, and get exclusive deals on top-tier products.</p>
+                <div class="trust-badges">
+                    <span><i class="fa-solid fa-shield-halved"></i> Secure Checkout</span>
+                    <span><i class="fa-solid fa-truck-fast"></i> Fast Delivery</span>
+                </div>
+            </div>
+        </div>
+
+        <!-- Right Side: Forms -->
+        <div class="form-panel">
+            <!-- Toggle Tabs -->
+            <div class="tab-header">
+                <button class="tab-btn active" id="login-tab">Log In</button>
+                <button class="tab-btn" id="signup-tab">Sign Up</button>
+            </div>
+
+            <!-- Alert Message Box -->
+            <div id="alert-box" class="alert hidden"></div>
+
+            <!-- LOGIN FORM -->
+            <form id="login-form" class="auth-form active">
+                <h2>Welcome Back</h2>
+                <p class="subtitle">Please enter your details to sign in.</p>
+
+                <div class="input-group">
+                    <label for="login-email">Email or Phone Number</label>
+                    <div class="input-wrapper">
+                        <i class="fa-regular fa-envelope"></i>
+                        <input type="text" id="login-email" placeholder="you@example.com" required>
+                    </div>
+                </div>
+
+                <div class="input-group">
+                    <label for="login-password">Password</label>
+                    <div class="input-wrapper">
+                        <i class="fa-solid fa-lock"></i>
+                        <input type="password" id="login-password" placeholder="••••••••" required>
+                        <i class="fa-regular fa-eye toggle-password" data-target="login-password"></i>
+                    </div>
+                </div>
+
+                <div class="form-options">
+                    <label class="checkbox-container">
+                        <input type="checkbox" id="remember-me"> Remember me
+                    </label>
+                    <a href="#" class="forgot-link">Forgot password?</a>
+                </div>
+
+                <button type="submit" class="btn-primary">Sign In</button>
+            </form>
+
+            <!-- SIGN UP FORM -->
+            <form id="signup-form" class="auth-form">
+                <h2>Create an Account</h2>
+                <p class="subtitle">Join DBS today for seamless shopping.</p>
+
+                <div class="input-group">
+                    <label for="signup-name">Full Name</label>
+                    <div class="input-wrapper">
+                        <i class="fa-regular fa-user"></i>
+                        <input type="text" id="signup-name" placeholder="John Doe" required>
+                    </div>
+                </div>
+
+                <div class="input-group">
+                    <label for="signup-email">Email Address</label>
+                    <div class="input-wrapper">
+                        <i class="fa-regular fa-envelope"></i>
+                        <input type="email" id="signup-email" placeholder="you@example.com" required>
+                    </div>
+                </div>
+
+                <div class="input-group">
+                    <label for="signup-phone">Phone Number</label>
+                    <div class="input-wrapper">
+                        <i class="fa-solid fa-phone"></i>
+                        <input type="tel" id="signup-phone" placeholder="+91 98765 43210" required>
+                    </div>
+                </div>
+
+                <div class="input-group">
+                    <label for="signup-password">Create Password</label>
+                    <div class="input-wrapper">
+                        <i class="fa-solid fa-lock"></i>
+                        <input type="password" id="signup-password" placeholder="Min. 6 characters" required>
+                        <i class="fa-regular fa-eye toggle-password" data-target="signup-password"></i>
+                    </div>
+                </div>
+
+                <button type="submit" class="btn-primary">Create Account</button>
+            </form>
+
+            <div class="back-home">
+                <a href="index.html"><i class="fa-solid fa-arrow-left"></i> Back to DBS Store</a>
+            </div>
+        </div>
+    </div>
+
+    <script src="js/login.js"></script>
+</body>
+</html>

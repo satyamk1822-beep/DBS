@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Order Admin | DBS Power</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&family=Outfit:wght@500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+  <div class="top-strip">DBS Power Solutions <span>•</span> Administrator</div>
+  <header class="site-header">
+    <a class="brand" href="index.html"><span class="brand-mark"><span>D</span><i>B</i><b>S</b></span><span class="brand-copy"><strong>DBS</strong><small>POWER SOLUTIONS</small></span></a>
+    <nav class="main-nav"><a href="index.html">Store</a><a href="admin.html" aria-current="page">Orders</a></nav>
+    <a class="account-button" href="login.html">Sign in</a>
+  </header>
+  <main class="section-shell page-section">
+    <div class="section-heading"><div><span class="eyebrow">ADMIN</span><h1>Order dashboard</h1></div><button class="primary-button" id="refreshOrders" type="button">Refresh orders</button></div>
+    <p class="form-message" id="adminMessage" role="status" aria-live="polite"></p>
+    <section id="adminOrders" class="admin-orders" aria-live="polite"></section>
+  </main>
+  <footer><a class="footer-brand" href="index.html">DBS <span>POWER SOLUTIONS</span></a><small>© <span data-year></span> DBS Power Solutions.</small></footer>
+  <script src="js/admin.js"></script>
+</body>
+</html>
