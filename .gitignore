@@ -1,0 +1,5 @@
+backend/.env
+backend/node_modules/
+npm-debug.log*
+frontend/.env
+frontend/node_modules/
