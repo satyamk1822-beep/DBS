@@ -22,7 +22,7 @@ exports.razorpayWebhook = async (req, res, next) => {
   try {
     const order = await Order.findOne({
       razorpayOrderId: payment.order_id,
-      paymentMethod: "Razorpay"
+      paymentMethod: { $in: ["UPI", "Bank Account"] }
     });
     if (order) {
       const expectedAmount = Math.round(order.total * 100);

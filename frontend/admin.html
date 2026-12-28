@@ -2,8 +2,8 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Order Admin | DBS Power</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Admin | DBS Power</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&family=Outfit:wght@500;600;700;800&display=swap" rel="stylesheet">
@@ -12,16 +12,68 @@
 <body>
   <div class="top-strip">DBS Power Solutions <span>•</span> Administrator</div>
   <header class="site-header">
-    <a class="brand" href="index.html"><span class="brand-mark"><span>D</span><i>B</i><b>S</b></span><span class="brand-copy"><strong>DBS</strong><small>POWER SOLUTIONS</small></span></a>
-    <nav class="main-nav"><a href="index.html">Store</a><a href="admin.html" aria-current="page">Orders</a></nav>
-    <a class="account-button" href="login.html">Sign in</a>
+    <a class="brand" href="index.html"><span class="brand-mark"><span>D</span><i>B</i><b>S</b></span><span class="brand-copy"><strong>DBS</strong><small>Durga Battery Service</small></span></a>
+    <nav class="main-nav"><a href="index.html">Store</a><a href="admin.html" aria-current="page">Admin</a></nav>
+    <div class="header-actions">
+      <a class="account-button" href="login.html">Sign in</a>
+    </div>
   </header>
   <main class="section-shell page-section">
-    <div class="section-heading"><div><span class="eyebrow">ADMIN</span><h1>Order dashboard</h1></div><button class="primary-button" id="refreshOrders" type="button">Refresh orders</button></div>
+    <div class="section-heading"><div><span class="eyebrow">ADMIN</span><h1>Store dashboard</h1></div><button class="primary-button" id="refreshAdmin" type="button">Refresh dashboard</button></div>
     <p class="form-message" id="adminMessage" role="status" aria-live="polite"></p>
-    <section id="adminOrders" class="admin-orders" aria-live="polite"></section>
+    <div class="admin-overview" id="adminOverview" aria-live="polite">
+      <article><span>Total sales</span><strong data-admin-stat="sales">—</strong></article>
+      <article><span>Total orders</span><strong data-admin-stat="orders">—</strong></article>
+      <article><span>Total products</span><strong data-admin-stat="products">—</strong></article>
+      <article><span>Pending orders</span><strong data-admin-stat="pending">—</strong></article>
+      <article><span>Low stock</span><strong data-admin-stat="lowStock">—</strong></article>
+    </div>
+    <div class="admin-layout">
+      <div class="admin-tabs" role="tablist" aria-label="Admin sections">
+      <button type="button" data-admin-tab="products" aria-selected="true">Products & photos</button>
+      <button type="button" data-admin-tab="orders" aria-selected="false">Orders</button>
+      <button type="button" data-admin-tab="installations" aria-selected="false">Installations</button>
+      </div>
+    <section id="adminProductsPanel" data-admin-panel="products">
+      <form id="adminProductForm" class="admin-product-form" enctype="multipart/form-data">
+        <div class="form-row"><label>Product Name<input name="name" required></label><label>Brand<input name="brand" required></label></div>
+        <div class="form-row"><label>Model<input name="model" required></label><label>SKU<input name="sku" placeholder="Example: DBS-BAT-150"></label></div>
+        <div class="form-row"><label>Category<select name="category" required><option value="">Select category</option><option value="Battery">Battery</option><option value="Inverter">Inverter</option><option value="Solar">Solar Panel</option></select></label><label>Product Type<input name="type" required></label></div>
+        <fieldset class="category-specifications">
+          <legend>Category specifications</legend>
+          <div id="categorySpecificationFields" class="specification-fields"></div>
+        </fieldset>
+        <div class="form-row"><label>Warranty<input name="warranty" required></label><label>Datasheet<input name="datasheet" type="file" accept=".pdf,application/pdf"></label></div>
+        <div class="form-row"><label>Original price (₹)<input name="originalPrice" type="number" min="1" required></label><label>Discount percentage (%)<input name="discountPercentage" type="number" min="0" max="99" required></label></div>
+        <div class="form-row"><label>Stock quantity<input name="stock" type="number" min="0" step="1" placeholder="Leave blank if not tracked"></label><label>Tag<input name="tag" required></label></div>
+        <label>Discount price (₹)<input name="price" type="number" min="1" readonly></label>
+        <label>Product description<textarea name="description" rows="5" placeholder="Write a custom description for this product"></textarea></label>
+        <label>Product specifications<textarea name="specifications" rows="6" placeholder="Add specifications, one per line"></textarea></label>
+        <fieldset class="manufacturer-form-fields">
+          <legend>Manufacturer details</legend>
+          <div class="form-row"><label>Manufacturer Name<input name="manufacturerName" placeholder="Example: Livguard Energy Technologies"></label><label>Brand Name<input name="brandName" placeholder="Example: Livguard"></label></div>
+          <div class="form-row"><label>Country of Origin<input name="countryOfOrigin" placeholder="Example: India"></label><label>Manufacturer GSTIN<input name="manufacturerGSTIN" placeholder="GSTIN"></label></div>
+          <label>Manufacturer Address<textarea name="manufacturerAddress" rows="3" placeholder="Full manufacturer address"></textarea></label>
+          <div class="form-row"><label>Manufacturer Email<input name="manufacturerEmail" type="email" placeholder="manufacturer@example.com"></label><label>Manufacturer Phone<input name="manufacturerPhone" type="tel" placeholder="+91 00000 00000"></label></div>
+          <div class="form-row"><label>Website<input name="website" type="url" placeholder="https://example.com"></label><label>Warranty Provider<input name="warrantyProvider" placeholder="Warranty provider name"></label></div>
+          <label>Customer Care Details<textarea name="customerCareDetails" rows="3" placeholder="Customer care phone, email, or service details"></textarea></label>
+        </fieldset>
+        <div class="form-row"><label>Display style<select name="visual" required><option value="">Select style</option><option value="battery">Battery</option><option value="inverter">Inverter</option><option value="panel">Solar panel</option></select></label><label>Display type<select name="displayType" required disabled><option value="">Select display type</option></select></label><label>Photo<input name="photo" type="file" accept="image/*"></label></div>
+        <div class="admin-form-actions"><button class="primary-button" type="submit">Save product</button><button class="secondary-button" id="cancelProductEdit" type="button" hidden>Cancel edit</button></div>
+      </form>
+      <div id="adminProducts" class="admin-products" aria-live="polite"></div>
+      </section>
+    <section id="adminOrdersPanel" data-admin-panel="orders" hidden>
+      <section id="adminOrders" class="admin-orders" aria-live="polite"></section>
+    </section>
+    <section id="adminInstallationsPanel" data-admin-panel="installations" hidden>
+      <section id="adminInstallations" class="admin-orders" aria-live="polite"></section>
+    </section>
+    </div>
   </main>
-  <footer><a class="footer-brand" href="index.html">DBS <span>POWER SOLUTIONS</span></a><small>© <span data-year></span> DBS Power Solutions.</small></footer>
+  <footer><a class="footer-brand" href="index.html">DBS <span>Durga Battery Service</span></a><small>© <span data-year></span> DBS Power Solutions.</small></footer>
+  <script src="js/specifications.js"></script>
+  <script src="js/app.js?v=admin-nav-6"></script>
   <script src="js/admin.js"></script>
 </body>
 </html>

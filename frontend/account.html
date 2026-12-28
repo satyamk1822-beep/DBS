@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>My Account | DBS Power</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&family=Outfit:wght@500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+  <div class="top-strip" data-i18n="topStrip">Reliable power solutions for your home, shop &amp; business <span>•</span> Welcome to DBS</div>
+  <header class="site-header">
+    <a class="brand" href="index.html"><span class="brand-mark"><span>D</span><i>B</i><b>S</b></span><span class="brand-copy"><strong>DBS</strong><small>Durga Battery Service</small></span></a>
+    <nav class="main-nav"><a href="index.html" data-i18n="home">Home</a><a href="about.html" data-i18n="about">About</a><a href="products.html" data-i18n="products">Products</a><a href="contact.html" data-i18n="contact">Contact</a></nav>
+    <div class="header-actions">
+      <a class="account-button" href="login.html" aria-label="Log in"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 21a8 8 0 0 0-16 0"></path><circle cx="12" cy="8" r="4"></circle></svg><span>Log in</span></a>
+      <a class="cart-button" href="cart.html"><span class="cart-icon">🛒</span><span>Cart</span><b data-cart-count>0</b></a>
+    </div>
+  </header>
+  <main class="section-shell account-page">
+    <div class="section-heading">
+      <div><span class="eyebrow" data-i18n="yourAccount">YOUR ACCOUNT</span><h1 data-i18n="accountDashboard">Account Dashboard</h1><p data-i18n="managePreferences">Manage your profile and shopping preferences.</p></div>
+    </div>
+    <div class="account-layout">
+      <aside class="account-sidebar" aria-label="Account navigation">
+        <strong>My account</strong>
+        <a href="#profile">Profile</a>
+        <a href="#orders">My Orders</a>
+        <a href="#wishlist">Wishlist</a>
+        <a href="#addresses">Saved Addresses</a>
+        <a href="#coupons">Coupons</a>
+        <a href="#notifications">Notifications</a>
+        <a href="#settings">Settings</a>
+      </aside>
+      <div class="account-grid">
+      <section class="account-card" id="profile">
+        <h2 data-i18n="myProfile">My Profile</h2>
+        <p><strong data-current-user-name>Your account</strong></p>
+        <p data-current-user-email>Sign in to view your profile details.</p>
+      </section>
+      <section class="account-card" id="orders"><h2 data-i18n="orders">Orders</h2><p data-i18n="ordersDescription">Your order history will appear here.</p><div id="accountOrders" aria-live="polite"></div></section>
+      <section class="account-card" id="coupons"><h2 data-i18n="coupons">Coupons</h2><p data-i18n="couponsDescription">Available coupons and discounts will appear here.</p></section>
+      <section class="account-card" id="addresses"><h2 data-i18n="savedAddresses">Saved Addresses</h2><p data-i18n="addressesDescription">Your saved delivery addresses will appear here.</p></section>
+      <section class="account-card" id="wishlist"><h2 data-i18n="wishlist">Wishlist</h2><p data-i18n="wishlistDescription">Your saved products will appear here.</p><div id="accountWishlist" class="account-wishlist" aria-live="polite"></div></section>
+      <section class="account-card" id="gift-cards"><h2 data-i18n="giftCards">Gift Cards</h2><p data-i18n="giftCardsDescription">Your gift cards and balances will appear here.</p></section>
+      <section class="account-card" id="notifications"><h2 data-i18n="notifications">Notifications</h2><p data-i18n="notificationsDescription">Your account notifications will appear here.</p></section>
+      <section class="account-card" id="settings">
+        <h2 data-i18n="settings">Settings</h2>
+        <p data-i18n="settingsDescription">Manage your account preferences and settings here.</p>
+        <div class="account-settings-controls">
+          <label class="account-setting-row" for="darkModeToggle">
+            <span><strong data-i18n="darkMode">Dark Mode</strong><small data-i18n="darkModeDescription">Switch between light and dark appearance.</small></span>
+            <input id="darkModeToggle" type="checkbox" role="switch">
+          </label>
+          <label class="account-setting-row" for="languageSelect">
+            <span><strong data-i18n="language">Language</strong><small data-i18n="languageDescription">Choose your preferred language.</small></span>
+            <select id="languageSelect"><option value="en" data-i18n="english">English</option><option value="hi" data-i18n="hindi">Hindi</option></select>
+          </label>
+        </div>
+      </section>
+      </div>
+    </div>
+  </main>
+  <footer><a class="footer-brand" href="index.html">DBS <span>Durga Battery Service</span></a><p>Powering homes, journeys and businesses.</p><small>© <span data-year></span> DBS Power Solutions.</small></footer>
+  <div class="toast" data-toast role="status" aria-live="polite"></div>
+  <script src="js/app.js?v=admin-nav-6"></script>
+</body>
+</html>

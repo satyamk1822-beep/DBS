@@ -74,3 +74,7 @@ exports.login = async (req, res, next) => {
 exports.currentUser = (req, res) => {
   res.json({ success: true, user: publicUser(req.user) });
 };
+
+exports.adminStatus = (req, res) => {
+  res.json({ success: true, isAdmin: true });
+};

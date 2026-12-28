@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Installation Booking | DBS Power</title>
+  <link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+  <div class="top-strip">Reliable power solutions for your home, shop &amp; business <span>•</span> Welcome to DBS</div>
+  <header class="site-header">
+    <a class="brand" href="index.html"><span class="brand-mark"><span>D</span><i>B</i><b>S</b></span><span class="brand-copy"><strong>DBS</strong><small>Durga Battery Service</small></span></a>
+    <nav class="main-nav"><a href="index.html">Home</a><a href="about.html">About</a><a href="products.html">Products</a><a href="contact.html">Contact</a></nav>
+    <div class="header-actions"><a class="cart-button" href="cart.html"><span class="cart-icon">🛒</span><span>Cart</span><b data-cart-count>0</b></a></div>
+  </header>
+  <main class="section-shell page-section installation-page">
+    <div class="section-heading"><div><span class="eyebrow">INSTALLATION SERVICE</span><h1>Book an installation</h1><p>Submit your details and DBS will contact you to confirm availability and scheduling.</p></div></div>
+    <form class="contact-form installation-form" data-installation-form>
+      <label>Full name<input name="name" maxlength="100" required></label>
+      <label>Mobile number<input name="phone" type="tel" maxlength="20" required></label>
+      <label>Product / service<select name="product" required><option value="">Select a product or service</option><option value="Inverter Battery">Inverter Battery</option><option value="Inverter">Inverter</option><option value="Solar Panel">Solar Panel</option><option value="Other">Other / not sure</option></select></label>
+      <label>Service type<select name="serviceType" required><option value="">Select service type</option><option value="Installation">Installation</option><option value="Replacement">Replacement</option><option value="Inspection">Inspection</option><option value="Solar Site Visit">Solar Site Visit</option></select></label>
+      <label>Installation address<textarea name="address" maxlength="500" rows="4" required></textarea></label>
+      <div class="form-row"><label>Preferred date<input name="preferredDate" type="date" required></label><label>PIN code<input name="pincode" maxlength="10" required></label></div>
+      <label>Additional details<textarea name="message" maxlength="2000" rows="4"></textarea></label>
+      <button class="primary-button" type="submit">Request installation</button>
+      <p class="form-message" aria-live="polite"></p>
+    </form>
+  </main>
+  <footer><a class="footer-brand" href="index.html">DBS <span>Durga Battery Service</span></a><p>Powering homes, journeys and businesses.</p><small>© <span data-year></span> DBS Power Solutions.</small></footer>
+  <script src="js/app.js?v=admin-nav-6"></script>
+</body>
+</html>

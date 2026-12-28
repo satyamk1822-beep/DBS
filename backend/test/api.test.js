@@ -1,6 +1,8 @@
 const assert = require("node:assert/strict");
 const { after, before, test } = require("node:test");
 const crypto = require("node:crypto");
+const fs = require("node:fs");
+const path = require("node:path");
 const jwt = require("jsonwebtoken");
 
 process.env.JWT_SECRET = "test-secret-with-more-than-thirty-two-characters";
@@ -10,12 +12,14 @@ const Product = require("../models/Product");
 const User = require("../models/User");
 const Order = require("../models/Order");
 const Inquiry = require("../models/Inquiry");
+const Installation = require("../models/Installation");
 const razorpay = require("../services/razorpay");
 const products = require("../data/products");
 
 let server;
 let createdUser;
 let createdOrder;
+let createdInstallation;
 
 function queryWith(value) {
   return {
@@ -47,6 +51,10 @@ Order.create = async (data) => {
   return data;
 };
 Inquiry.create = async (data) => ({ ...data, id: "test-inquiry" });
+Installation.create = async (data) => {
+  createdInstallation = { ...data, id: "test-installation", _id: { toString: () => "test-installation" } };
+  return createdInstallation;
+};
 
 before(async () => {
   await new Promise((resolve) => {
@@ -78,9 +86,14 @@ test("product API supports listing, filters, and details", async () => {
   assert.equal(body.count, 1);
   assert.equal(body.products[0].id, 12);
 
+  const specificationSearch = await apiRequest("/products?q=150ah");
+  const specificationBody = await specificationSearch.json();
+  assert.equal(specificationSearch.status, 200);
+  assert.ok(specificationBody.products.some((product) => product.ah === 150));
+
   const detailResponse = await apiRequest("/products/1");
   const detailBody = await detailResponse.json();
-  assert.equal(detailBody.product.name, products[0].name);
+  assert.equal(detailBody.product.model, products[0].model);
 });
 
 test("registration returns a token without exposing the password hash", async () => {
@@ -130,23 +143,44 @@ test("order total uses current catalog price instead of browser price", async ()
   });
   const body = await response.json();
   assert.equal(response.status, 201);
-  assert.equal(body.order.total, products[0].price * 2);
+  assert.equal(body.order.total, products[0].price * 2 + 200);
   assert.equal(createdOrder.products[0].price, products[0].price);
 });
 
-test("Razorpay orders use server prices and payment signatures are verified", async () => {
+test("order rejects quantities above tracked stock", async () => {
+  products[0].stock = 1;
+  const response = await apiRequest("/orders", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      customer: {
+        name: "Test User",
+        phone: "9876543210",
+        address: "1 Main Street",
+        city: "Pune",
+        state: "MH",
+        pincode: "411001"
+      },
+      products: [{ id: 1, quantity: 2 }]
+    })
+  });
+  delete products[0].stock;
+  assert.equal(response.status, 409);
+});
+
+test("UPI orders use server prices and payment signatures are verified", async () => {
   process.env.RAZORPAY_KEY_ID = "test_key_id";
   process.env.RAZORPAY_KEY_SECRET = "test_key_secret";
   let gatewayPaymentStatus = "authorized";
   razorpay.fetchPayment = async (paymentId) => ({
     id: paymentId,
     order_id: "razorpay_order_1",
-    amount: products[0].price * 200,
+    amount: (products[0].price * 2 + 200) * 100,
     currency: "INR",
     status: gatewayPaymentStatus
   });
   razorpay.createOrder = async (options) => {
-    assert.equal(options.amount, products[0].price * 200);
+    assert.equal(options.amount, (products[0].price * 2 + 200) * 100);
     assert.equal(options.currency, "INR");
     return { id: "razorpay_order_1", amount: options.amount, currency: options.currency };
   };
@@ -164,11 +198,12 @@ test("Razorpay orders use server prices and payment signatures are verified", as
         pincode: "411001"
       },
       products: [{ id: 1, quantity: 2 }],
-      paymentMethod: "Razorpay"
+      paymentMethod: "UPI"
     })
   });
   const body = await response.json();
   assert.equal(response.status, 201);
+  assert.equal(createdOrder.paymentMethod, "UPI");
   assert.equal(createdOrder.paymentStatus, "Pending");
   assert.equal(body.order.razorpay.orderId, "razorpay_order_1");
 
@@ -230,12 +265,13 @@ test("Razorpay orders use server prices and payment signatures are verified", as
         entity: {
           id: paymentId,
           order_id: "razorpay_order_1",
-          amount: products[0].price * 200,
+          amount: (products[0].price * 2 + 200) * 100,
           currency: "INR"
         }
       }
     }
   });
+
   const webhookSignature = crypto.createHmac("sha256", process.env.RAZORPAY_WEBHOOK_SECRET)
     .update(webhook)
     .digest("hex");
@@ -251,6 +287,39 @@ test("Razorpay orders use server prices and payment signatures are verified", as
   assert.equal(createdOrder.paymentStatus, "Paid");
 });
 
+test("Bank Account orders use the secure gateway and are saved with the selected method", async () => {
+  process.env.RAZORPAY_KEY_ID = "test_key_id";
+  process.env.RAZORPAY_KEY_SECRET = "test_key_secret";
+  razorpay.createOrder = async (options) => ({
+    id: "razorpay_bank_order",
+    amount: options.amount,
+    currency: options.currency
+  });
+
+  const response = await apiRequest("/orders", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      customer: {
+        name: "Bank User",
+        phone: "9876543210",
+        address: "1 Main Street",
+        city: "Pune",
+        state: "MH",
+        pincode: "411001"
+      },
+      products: [{ id: 1, quantity: 1 }],
+      paymentMethod: "Bank Account"
+    })
+  });
+  const body = await response.json();
+
+  assert.equal(response.status, 201);
+  assert.equal(createdOrder.paymentMethod, "Bank Account");
+  assert.equal(createdOrder.paymentStatus, "Pending");
+  assert.equal(body.order.razorpay.orderId, "razorpay_bank_order");
+});
+
 test("admin order APIs require an allowlisted signed-in account", async () => {
   const originalAdminEmails = process.env.ADMIN_EMAILS;
   process.env.ADMIN_EMAILS = "different@example.com";
@@ -259,6 +328,10 @@ test("admin order APIs require an allowlisted signed-in account", async () => {
     headers: { Authorization: `Bearer ${token}` }
   });
   assert.equal(denied.status, 403);
+  const deniedStatus = await apiRequest("/auth/admin-status", {
+    headers: { Authorization: `Bearer ${token}` }
+  });
+  assert.equal(deniedStatus.status, 403);
 
   process.env.ADMIN_EMAILS = "test@example.com";
   Order.find = () => queryWith([createdOrder]);
@@ -266,6 +339,11 @@ test("admin order APIs require an allowlisted signed-in account", async () => {
     headers: { Authorization: `Bearer ${token}` }
   });
   assert.equal(allowed.status, 200);
+  const allowedStatus = await apiRequest("/auth/admin-status", {
+    headers: { Authorization: `Bearer ${token}` }
+  });
+  assert.equal(allowedStatus.status, 200);
+  assert.equal((await allowedStatus.json()).isAdmin, true);
 
   const updated = await apiRequest(`/admin/orders/${createdOrder.orderId}`, {
     method: "PATCH",
@@ -292,6 +370,104 @@ test("admin order APIs require an allowlisted signed-in account", async () => {
   else process.env.ADMIN_EMAILS = originalAdminEmails;
 });
 
+test("admin product API accepts a photo upload", async () => {
+  const originalAdminEmails = process.env.ADMIN_EMAILS;
+  process.env.ADMIN_EMAILS = "test@example.com";
+  const token = jwt.sign({ sub: "test-user" }, process.env.JWT_SECRET);
+  let createdProduct;
+  Product.findOne = () => queryWith(null);
+  Product.create = async (data) => {
+    createdProduct = data;
+    return data;
+  };
+
+  const form = new FormData();
+  form.append("name", "Test Battery");
+  form.append("brand", "Test Brand");
+  form.append("model", "Test Battery");
+  form.append("sku", "DBS-BAT-150");
+  form.append("category", "Battery");
+  form.append("type", "Tall Tubular");
+  form.append("originalPrice", "20000");
+  form.append("discountPercentage", "25");
+  form.append("tag", "New");
+  form.append("visual", "battery");
+  form.append("ah", "150Ah");
+  form.append("voltage", "12V");
+  form.append("batteryTechnology", "Tall Tubular");
+  form.append("batteryType", "Inverter Battery");
+  form.append("warranty", "36 Months");
+  form.append("stock", "12");
+  form.append("description", "Reliable battery for everyday power backup.");
+  form.append("specifications", "Capacity: 150Ah\nWarranty: 36 Months");
+  form.append("manufacturerName", "Test Energy Technologies");
+  form.append("brandName", "Test Brand");
+  form.append("countryOfOrigin", "India");
+  form.append("manufacturerAddress", "1 Test Industrial Area");
+  form.append("manufacturerEmail", "manufacturer@example.com");
+  form.append("manufacturerPhone", "+91 99999 99999");
+  form.append("website", "https://example.com");
+  form.append("manufacturerGSTIN", "27ABCDE1234F1Z5");
+  form.append("customerCareDetails", "1800 000 000");
+  form.append("warrantyProvider", "Test Warranty Services");
+  form.append("categorySpecifications", JSON.stringify({
+    batteryType: "Tall Tubular",
+    capacityAh: 150,
+    voltageV: 12,
+    technology: "Lead Acid",
+    dimensions: { length: 500, width: 190, height: 410 },
+    weightKg: 48,
+    chargingTimeHours: 10,
+    freeWarrantyMonths: 24,
+    proRataWarrantyMonths: 12,
+    totalWarrantyMonths: 36,
+    terminalType: "Top Terminal",
+    maintenanceType: "Low Maintenance"
+  }));
+  form.append("photo", new Blob([Buffer.from("test-image")], { type: "image/heic" }), "battery.heic");
+  form.append("datasheet", new Blob([Buffer.from("%PDF-1.4 test")], { type: "application/octet-stream" }), "datasheet.pdf");
+
+  const response = await apiRequest("/admin/products", {
+    method: "POST",
+    headers: { Authorization: `Bearer ${token}` },
+    body: form
+  });
+  const body = await response.json();
+  assert.equal(response.status, 201);
+  assert.equal(body.product.imageUrl, createdProduct.imageUrl);
+  assert.equal(createdProduct.model, "Test Battery");
+  assert.equal(createdProduct.name, "Test Battery");
+  assert.equal(createdProduct.sku, "DBS-BAT-150");
+  assert.equal(createdProduct.ah, "150Ah");
+  assert.equal(createdProduct.voltage, "12V");
+  assert.equal(createdProduct.batteryTechnology, "Lead Acid");
+  assert.equal(createdProduct.batteryType, "Tall Tubular");
+  assert.equal(createdProduct.originalPrice, 20000);
+  assert.equal(createdProduct.discountPercentage, 25);
+  assert.equal(createdProduct.price, 15000);
+  assert.equal(createdProduct.stock, 12);
+  assert.equal(createdProduct.categorySpecifications.capacityAh, 150);
+  assert.equal(createdProduct.categorySpecifications.dimensions.height, 410);
+  assert.equal(createdProduct.containerType, "Tall Tubular");
+  assert.equal(createdProduct.description, "Reliable battery for everyday power backup.");
+  assert.equal(createdProduct.specifications.replace(/\r\n/g, "\n"), "Capacity: 150Ah\nWarranty: 36 Months");
+  assert.equal(createdProduct.manufacturerName, "Test Energy Technologies");
+  assert.equal(createdProduct.brandName, "Test Brand");
+  assert.equal(createdProduct.countryOfOrigin, "India");
+  assert.equal(createdProduct.manufacturerGSTIN, "27ABCDE1234F1Z5");
+  assert.match(body.product.imageUrl, /^\/uploads\/.+\.heic$/);
+  assert.match(body.product.datasheetUrl, /^\/uploads\/.+\.pdf$/);
+
+  const uploadedFile = path.join(__dirname, "..", "..", "frontend", body.product.imageUrl.replace(/^\//, ""));
+  assert.equal(fs.existsSync(uploadedFile), true);
+  fs.unlinkSync(uploadedFile);
+  const uploadedDatasheet = path.join(__dirname, "..", "..", "frontend", body.product.datasheetUrl.replace(/^\//, ""));
+  assert.equal(fs.existsSync(uploadedDatasheet), true);
+  fs.unlinkSync(uploadedDatasheet);
+  if (originalAdminEmails === undefined) delete process.env.ADMIN_EMAILS;
+  else process.env.ADMIN_EMAILS = originalAdminEmails;
+});
+
 test("enquiries are validated and accepted", async () => {
   const response = await apiRequest("/inquiries", {
     method: "POST",
@@ -304,4 +480,54 @@ test("enquiries are validated and accepted", async () => {
     })
   });
   assert.equal(response.status, 201);
+});
+
+test("installation requests are validated and managed by administrators", async () => {
+  const requestResponse = await apiRequest("/installations", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      name: "Test Customer",
+      phone: "9876543210",
+      product: "Solar Panel",
+      serviceType: "Solar Site Visit",
+      address: "1 Test Street",
+      pincode: "411001",
+      preferredDate: "2099-01-01",
+      message: "Please confirm availability"
+    })
+  });
+  assert.equal(requestResponse.status, 201);
+  assert.equal(createdInstallation.serviceType, "Solar Site Visit");
+
+  const originalAdminEmails = process.env.ADMIN_EMAILS;
+  process.env.ADMIN_EMAILS = "test@example.com";
+  const token = jwt.sign({ sub: "test-user" }, process.env.JWT_SECRET);
+  Installation.find = () => queryWith([createdInstallation]);
+  Installation.findOne = async () => ({
+    ...createdInstallation,
+    save: async function save() {
+      Object.assign(createdInstallation, this);
+    }
+  });
+
+  const listResponse = await apiRequest("/admin/installations", {
+    headers: { Authorization: `Bearer ${token}` }
+  });
+  assert.equal(listResponse.status, 200);
+  assert.equal((await listResponse.json()).requests.length, 1);
+
+  const statusResponse = await apiRequest("/admin/installations/test-installation", {
+    method: "PATCH",
+    headers: {
+      Authorization: `Bearer ${token}`,
+      "Content-Type": "application/json"
+    },
+    body: JSON.stringify({ status: "Scheduled" })
+  });
+  assert.equal(statusResponse.status, 200);
+  assert.equal(createdInstallation.status, "Scheduled");
+
+  if (originalAdminEmails === undefined) delete process.env.ADMIN_EMAILS;
+  else process.env.ADMIN_EMAILS = originalAdminEmails;
 });

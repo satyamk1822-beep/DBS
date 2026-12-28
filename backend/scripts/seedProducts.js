@@ -8,7 +8,7 @@ async function seedProducts() {
   const operations = products.map((product) => ({
     updateOne: {
       filter: { id: product.id },
-      update: { $set: product },
+      update: { $set: product, $unset: { name: "" } },
       upsert: true
     }
   }));

@@ -8,8 +8,8 @@ DBS is a static HTML, CSS, and JavaScript storefront backed by an Express API an
 - Home page featured products, product search and filters, product detail pages, and add-to-cart actions.
 - Browser-persisted cart with quantity controls and checkout.
 - Account registration and login with bcrypt password hashing and JWT access tokens.
-- Cash-on-delivery and Razorpay order creation. The backend looks up current product prices, creates Razorpay orders, and verifies payment signatures.
-- Protected administrator dashboard for reviewing orders and updating their fulfillment status.
+- Cash-on-delivery, UPI and Bank Account order creation through a secure payment gateway. The backend looks up current product prices, creates gateway orders, and verifies payment signatures.
+- Protected administrator dashboard for managing products and photos, reviewing orders, and updating their fulfillment status.
 - Product enquiry form saved to MongoDB.
 - Express serves the frontend and API on the same origin when run locally.
 
@@ -33,16 +33,16 @@ Copy-Item .env.example .env
 
 Only copy the example on first setup; keep your actual `.env` private. Edit `backend/.env` and set:
 
-| Variable | Purpose |
-| --- | --- |
-| `PORT` | Backend port. Defaults to `5000`. |
-| `MONGODB_URI` | MongoDB connection string. The example uses `mongodb://127.0.0.1:27017/dbs_ecommerce`. |
-| `JWT_SECRET` | Random secret of at least 32 characters used to sign access tokens. |
-| `CORS_ORIGINS` | Optional comma-separated frontend origins when the frontend is served separately. |
-| `RAZORPAY_KEY_ID` | Razorpay API key ID. Use a test key for local testing. |
-| `RAZORPAY_KEY_SECRET` | Razorpay API secret; keep it only in the backend environment. |
-| `RAZORPAY_WEBHOOK_SECRET` | Secret configured for the Razorpay webhook endpoint. |
-| `ADMIN_EMAILS` | Comma-separated addresses of existing accounts allowed to use the admin dashboard. |
+| Variable                  | Purpose                                                                                |
+| ------------------------- | -------------------------------------------------------------------------------------- |
+| `PORT`                    | Backend port. Defaults to `5000`.                                                      |
+| `MONGODB_URI`             | MongoDB connection string. The example uses `mongodb://127.0.0.1:27017/dbs_ecommerce`. |
+| `JWT_SECRET`              | Random secret of at least 32 characters used to sign access tokens.                    |
+| `CORS_ORIGINS`            | Optional comma-separated frontend origins when the frontend is served separately.      |
+| `RAZORPAY_KEY_ID`         | Razorpay API key ID. Use a test key for local testing.                                 |
+| `RAZORPAY_KEY_SECRET`     | Razorpay API secret; keep it only in the backend environment.                          |
+| `RAZORPAY_WEBHOOK_SECRET` | Secret configured for the Razorpay webhook endpoint.                                   |
+| `ADMIN_EMAILS`            | Comma-separated addresses of existing accounts allowed to use the admin dashboard.     |
 
 Generate a secret with Node.js:
 
@@ -85,7 +85,9 @@ The simplest local setup is to let Express serve the frontend at `http://localho
 If you use a separate frontend server, set `window.DBS_API_URL` **before** loading `js/app.js` and/or `js/login.js`:
 
 ```html
-<script>window.DBS_API_URL = "http://localhost:5000/api";</script>
+<script>
+  window.DBS_API_URL = "http://localhost:5000/api";
+</script>
 <script src="js/app.js"></script>
 ```
 
@@ -121,11 +123,11 @@ Returns `200` when MongoDB is connected and `503` when it is disconnected.
 
 Returns the catalog sorted by product ID. Optional query parameters:
 
-| Parameter | Accepted values | Description |
-| --- | --- | --- |
-| `brand` | `Livfast`, `Exide` | Filter by brand. |
-| `category` | `Battery`, `Inverter`, `Solar` | Filter by category. |
-| `q` | Any text | Case-insensitive search across brand, name, category, type, and tag. |
+| Parameter  | Accepted values                | Description                                                          |
+| ---------- | ------------------------------ | -------------------------------------------------------------------- |
+| `brand`    | `Livfast`, `Exide`             | Filter by brand.                                                     |
+| `category` | `Battery`, `Inverter`, `Solar` | Filter by category.                                                  |
+| `q`        | Any text                       | Case-insensitive search across brand, model, category, type, and tag. |
 
 Example:
 
@@ -143,12 +145,15 @@ Example response:
     {
       "id": 3,
       "brand": "Livfast",
-      "name": "Livfast Solar Battery",
+      "model": "Livfast Solar Battery",
       "category": "Battery",
       "type": "Solar Battery",
       "price": 16800,
       "tag": "Solar ready",
-      "visual": "battery"
+      "visual": "battery",
+      "ah": 180,
+      "warranty": "48 Months",
+      "containerType": "Tall Tubular"
     }
   ]
 }
@@ -156,7 +161,7 @@ Example response:
 
 `GET /api/products/:id` returns one product in a `product` property. It returns `400` for an invalid ID and `404` when the product does not exist.
 
-The storefront fetches the catalog for featured and listing pages, then applies the visible search and filter controls. Product detail pages request the selected product by ID. The catalog API is read-only; edit the seed data and rerun `npm run seed:products` to update the sample catalog.
+The storefront fetches the catalog for featured and listing pages, then applies the visible search and filter controls. Product detail pages request the selected product by ID. The public catalog API is read-only. Administrators can create, edit, and delete products through `/admin.html`.
 
 ### Authentication
 
@@ -202,7 +207,7 @@ Tokens expire after seven days. The browser stores the token in local storage an
 
 `POST /api/orders`
 
-Places a cash-on-delivery or Razorpay order. The cart must contain between 1 and 50 line items; each item needs an integer `id` and `quantity` from 1 to 99. Customer name, phone, address, city, state, and PIN code are required. Email is optional but must be valid if supplied.
+Places a cash-on-delivery, UPI or Bank Account order. The cart must contain between 1 and 50 line items; each item needs an integer `id` and `quantity` from 1 to 99. Customer name, phone, address, city, state, and PIN code are required. Email is optional but must be valid if supplied.
 
 Request:
 
@@ -217,14 +222,12 @@ Request:
     "state": "Maharashtra",
     "pincode": "411001"
   },
-  "products": [
-    { "id": 1, "quantity": 2 }
-  ],
-  "paymentMethod": "Razorpay"
+  "products": [{ "id": 1, "quantity": 2 }],
+  "paymentMethod": "UPI"
 }
 ```
 
-The backend looks up product names and prices in MongoDB; client-supplied prices are ignored. For Razorpay, the response also includes the Razorpay order details and public key ID needed to open Checkout. The browser submits Razorpay's payment response to `POST /api/orders/:orderId/verify-payment`; the backend verifies the HMAC signature and confirms captured amount/currency before marking the payment paid. The secret key is never sent to the browser. Unknown product IDs and unsupported payment methods are rejected. Set both Razorpay keys to enable online payment; Cash on Delivery remains available without them.
+The backend looks up product models and prices in MongoDB; client-supplied prices are ignored. For UPI or Bank Account, the response includes the gateway order details and public key ID needed to open Checkout. The browser opens a UPI-only checkout for UPI payments, or a Net Banking-only checkout for Bank Account payments. The browser submits the payment response to `POST /api/orders/:orderId/verify-payment`; the backend verifies the HMAC signature and confirms captured amount/currency before marking the payment paid. The secret key is never sent to the browser. Unknown product IDs and unsupported payment methods are rejected. Set both payment gateway keys to enable online payment; Cash on Delivery remains available without them.
 
 `POST /api/orders/:orderId/verify-payment` accepts Razorpay's `razorpay_order_id`, `razorpay_payment_id`, and `razorpay_signature`. A valid signature plus a captured payment matching the server-side order updates payment to `Paid` and the order to `Processing`. Razorpay's signed `payment.captured` and `payment.failed` webhooks are accepted at `POST /api/payments/razorpay/webhook`.
 
@@ -232,12 +235,18 @@ The backend looks up product names and prices in MongoDB; client-supplied prices
 
 Requires a Bearer token and returns orders whose customer email matches the signed-in user's email. Orders submitted without an email are not associated with an account.
 
-### Admin orders
+### Admin dashboard
 
-Sign in through the existing account page using an account whose email is listed in `ADMIN_EMAILS`. Open `/admin.html` to review the latest 200 orders and update their status.
+Sign in through the existing account page using an account whose email is listed in `ADMIN_EMAILS`. Open `/admin.html` to manage products and photos or review the latest 200 orders and update their status. For each product, enter the original price and discount percentage; the dashboard calculates the discounted selling price and displays the percentage.
 
 - `GET /api/admin/orders` requires a Bearer token and an allowlisted email.
 - `PATCH /api/admin/orders/:orderId` requires a JSON body such as `{ "status": "Shipped" }`. Allowed values are `Pending`, `Processing`, `Shipped`, `Delivered`, and `Cancelled`.
+- `GET /api/admin/products` lists products for the admin dashboard.
+- `POST /api/admin/products` accepts multipart product fields and an optional `photo` file.
+- `PATCH /api/admin/products/:id` updates product fields and can replace its photo.
+- `DELETE /api/admin/products/:id` deletes the product and its uploaded photo.
+
+Photo uploads are limited to 5 MB and JPEG, PNG, WebP, or GIF files. Uploaded images are stored in `frontend/uploads` and displayed by the storefront.
 
 The backend enforces the email allowlist on every admin API request; hiding the dashboard in the browser is not the security boundary. Do not list a public or customer-facing email as an administrator.
 

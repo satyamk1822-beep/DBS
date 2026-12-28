@@ -13,10 +13,13 @@ const orderSchema = new mongoose.Schema({
   },
   products: [{
     id: Number,
-    name: String,
+    model: String,
     brand: String,
     category: String,
     type: String,
+    ah: Number,
+    warranty: String,
+    containerType: String,
     price: Number,
     quantity: Number
   }],

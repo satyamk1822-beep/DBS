@@ -6,7 +6,9 @@ document.addEventListener("DOMContentLoaded", () => {
     const alertBox = document.getElementById("alert-box");
     const apiBase = window.DBS_API_URL
         ? window.DBS_API_URL.replace(/\/$/, "")
-        : window.location.protocol === "file:"
+        : window.location.protocol === "file:" ||
+          (["localhost", "127.0.0.1"].includes(window.location.hostname) &&
+           window.location.port !== "5000")
             ? "http://localhost:5000/api"
             : `${window.location.origin}/api`;
 
@@ -59,6 +61,7 @@ document.addEventListener("DOMContentLoaded", () => {
     function showAlert(message, type) {
         alertBox.textContent = message;
         alertBox.className = `alert ${type}`;
+        if (typeof applyLanguagePreference === "function") applyLanguagePreference();
     }
 
     function hideAlert() {

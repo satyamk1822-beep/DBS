@@ -2,6 +2,8 @@ const Order = require("../models/Order");
 const Product = require("../models/Product");
 const razorpay = require("../services/razorpay");
 
+const DELIVERY_CHARGE = 200;
+
 exports.createOrder = async (req, res, next) => {
   try {
     const { customer, products, paymentMethod } = req.body || {};
@@ -21,7 +23,7 @@ exports.createOrder = async (req, res, next) => {
     ))) {
       return res.status(400).json({ success: false, message: "Invalid product details" });
     }
-    if (!["Cash on Delivery", "Razorpay"].includes(selectedPaymentMethod)) {
+    if (!["Cash on Delivery", "UPI", "Bank Account"].includes(selectedPaymentMethod)) {
       return res.status(400).json({ success: false, message: "Unsupported payment method" });
     }
 
@@ -38,24 +40,36 @@ exports.createOrder = async (req, res, next) => {
     if (productsById.size !== productIds.length) {
       return res.status(400).json({ success: false, message: "One or more products are no longer available" });
     }
+    const unavailable = products.find(({ id, quantity }) => {
+      const product = productsById.get(id);
+      return Number.isInteger(product.stock) && quantity > product.stock;
+    });
+    if (unavailable) {
+      return res.status(409).json({ success: false, message: "One or more products have insufficient stock" });
+    }
 
     const orderProducts = products.map(({ id, quantity }) => {
       const product = productsById.get(id);
       return {
         id: product.id,
-        name: product.name,
+        model: product.model,
         brand: product.brand,
         category: product.category,
         type: product.type,
+        ah: product.ah,
+        warranty: product.warranty,
+        containerType: product.containerType,
         price: product.price,
         quantity
       };
     });
-    const total = orderProducts.reduce((sum, product) => sum + product.price * product.quantity, 0);
+    const subtotal = orderProducts.reduce((sum, product) => sum + product.price * product.quantity, 0);
+    const deliveryCharge = DELIVERY_CHARGE;
+    const total = subtotal + deliveryCharge;
 
     const orderId = `DBS${Date.now()}${Math.random().toString(36).slice(2, 7).toUpperCase()}`;
     let gatewayOrder;
-    if (selectedPaymentMethod === "Razorpay") {
+    if (["UPI", "Bank Account"].includes(selectedPaymentMethod)) {
       try {
         gatewayOrder = await razorpay.createOrder({
           amount: Math.round(total * 100),
@@ -115,7 +129,7 @@ exports.verifyPayment = async (req, res, next) => {
     const order = await Order.findOne({
       orderId: req.params.orderId,
       razorpayOrderId: razorpay_order_id,
-      paymentMethod: "Razorpay"
+      paymentMethod: { $in: ["UPI", "Bank Account"] }
     });
     if (!order) {
       return res.status(404).json({ success: false, message: "Payment order not found" });

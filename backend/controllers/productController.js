@@ -1,11 +1,27 @@
 const Product = require("../models/Product");
 
 const escapeRegex = (value) => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+const allowedBrands = [
+  "Livfast",
+  "Exide",
+  "Livguard",
+  "Estman",
+  "UTL",
+  "Luminous",
+  "Okaya",
+  "Amaron",
+  "Sunshine"
+];
+const normalizeSearchQuery = (value) => {
+  const query = String(value || "").trim();
+  const ahQuery = query.match(/^(\d+(?:\.\d+)?)\s*ah$/i);
+  return ahQuery ? ahQuery[1] : query;
+};
 
 exports.getProducts = async (req, res, next) => {
   try {
     const { brand, category, q } = req.query;
-    if (brand && !["Livfast", "Exide"].includes(brand)) {
+    if (brand && !allowedBrands.includes(brand)) {
       return res.status(400).json({ success: false, message: "Invalid brand filter" });
     }
     if (category && !["Battery", "Inverter", "Solar"].includes(category)) {
@@ -16,8 +32,10 @@ exports.getProducts = async (req, res, next) => {
     if (brand) filter.brand = brand;
     if (category) filter.category = category;
     if (q) {
-      const search = new RegExp(escapeRegex(String(q).trim()), "i");
-      filter.$or = ["brand", "name", "category", "type", "tag"].map((field) => ({ [field]: search }));
+      const search = new RegExp(escapeRegex(normalizeSearchQuery(q)), "i");
+      filter.$or = [
+        "brand", "model", "category", "type", "tag", "ah", "warranty", "containerType"
+      ].map((field) => ({ [field]: search }));
     }
 
     const products = await Product.find(filter).select("-_id -__v").sort({ id: 1 }).lean();
