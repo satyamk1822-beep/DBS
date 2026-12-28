@@ -7,6 +7,22 @@ const jwt = require("jsonwebtoken");
 
 process.env.JWT_SECRET = "test-secret-with-more-than-thirty-two-characters";
 
+const dbModulePath = require.resolve("../config/db");
+let connectCalls = 0;
+let databaseConnected = true;
+let connectBehavior = async () => {};
+const mockConnectDatabase = async () => {
+  connectCalls += 1;
+  return connectBehavior();
+};
+mockConnectDatabase.isDatabaseConnected = () => databaseConnected;
+require.cache[dbModulePath] = {
+  id: dbModulePath,
+  filename: dbModulePath,
+  loaded: true,
+  exports: mockConnectDatabase
+};
+
 const app = require("../app");
 const Product = require("../models/Product");
 const User = require("../models/User");
@@ -530,4 +546,44 @@ test("installation requests are validated and managed by administrators", async 
 
   if (originalAdminEmails === undefined) delete process.env.ADMIN_EMAILS;
   else process.env.ADMIN_EMAILS = originalAdminEmails;
+});
+
+test("health and API routes ensure database connectivity and return 503 on failure", async () => {
+  const originalConnectBehavior = connectBehavior;
+  const originalDatabaseConnected = databaseConnected;
+  const originalFind = Product.find;
+  let findCalled = false;
+
+  try {
+    connectCalls = 0;
+    databaseConnected = true;
+    connectBehavior = async () => {};
+    const healthyResponse = await apiRequest("/health");
+    assert.equal(healthyResponse.status, 200);
+    assert.deepEqual(await healthyResponse.json(), { success: true, database: "connected" });
+    assert.equal(connectCalls, 1);
+
+    databaseConnected = false;
+    connectBehavior = async () => {
+      throw new Error("Simulated Atlas outage");
+    };
+    Product.find = () => {
+      findCalled = true;
+      return queryWith([]);
+    };
+
+    const unhealthyHealth = await apiRequest("/health");
+    assert.equal(unhealthyHealth.status, 503);
+    assert.deepEqual(await unhealthyHealth.json(), { success: false, database: "disconnected" });
+
+    const productsResponse = await apiRequest("/products");
+    assert.equal(productsResponse.status, 503);
+    const productsBody = await productsResponse.json();
+    assert.equal(productsBody.success, false);
+    assert.equal(findCalled, false);
+  } finally {
+    connectBehavior = originalConnectBehavior;
+    databaseConnected = originalDatabaseConnected;
+    Product.find = originalFind;
+  }
 });
