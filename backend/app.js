@@ -10,6 +10,7 @@ const orderRoutes = require("./routes/orderRoutes");
 const productRoutes = require("./routes/productRoutes");
 const errorHandler = require("./middleware/errorHandler");
 const rateLimit = require("./middleware/rateLimit");
+const connectDatabase = require("./config/db");
 
 const app = express();
 const allowedOrigins = process.env.CORS_ORIGINS
@@ -29,6 +30,33 @@ app.use(cors({
     callback(error);
   }
 }));
+app.get("/api/health", async (req, res) => {
+  let databaseConnected = false;
+  try {
+    await connectDatabase();
+    databaseConnected = connectDatabase.isDatabaseConnected();
+  } catch (error) {
+    console.error("Health check database error:", error.message);
+  }
+  res.status(databaseConnected ? 200 : 503).json({
+    success: databaseConnected,
+    database: databaseConnected ? "connected" : "disconnected"
+  });
+});
+
+app.use("/api", async (req, res, next) => {
+  try {
+    await connectDatabase();
+    next();
+  } catch (error) {
+    console.error("Database connection error:", error.message);
+    res.status(503).json({
+      success: false,
+      message: "Database is temporarily unavailable. Please try again."
+    });
+  }
+});
+
 app.post("/api/payments/razorpay/webhook", express.raw({ type: "application/json" }), razorpayWebhook);
 app.use(express.json({ limit: "100kb" }));
 app.use("/api/auth", rateLimit({ limit: 30, windowMs: 15 * 60 * 1000 }), authRoutes);
@@ -37,15 +65,6 @@ app.use("/api/inquiries", rateLimit({ limit: 10, windowMs: 15 * 60 * 1000 }), in
 app.use("/api/installations", rateLimit({ limit: 10, windowMs: 15 * 60 * 1000 }), installationRoutes);
 app.use("/api/orders", rateLimit({ limit: 60, windowMs: 15 * 60 * 1000 }), orderRoutes);
 app.use("/api/products", productRoutes);
-
-app.get("/api/health", (req, res) => {
-  const mongoose = require("mongoose");
-  const databaseConnected = mongoose.connection.readyState === 1;
-  res.status(databaseConnected ? 200 : 503).json({
-    success: databaseConnected,
-    database: databaseConnected ? "connected" : "disconnected"
-  });
-});
 
 app.use(express.static(path.join(__dirname, "..", "frontend")));
 app.use((req, res) => {
