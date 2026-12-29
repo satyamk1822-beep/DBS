@@ -460,6 +460,20 @@
 .contact-page h1 { font: 800 38px/1.2 Outfit; }
 .contact-form label { display: block; margin: 12px 0; font-size: 11px; font-weight: 700; color: #607187; }
 .form-message { color: #16865f; font-size: 12px; margin-top: 14px; }
+.form-message.is-error { color: #b91c1c; font-weight: 600; }
+.form-message.is-success { color: #16865f; font-weight: 600; }
+.delivery-status { margin: 4px 0 18px; padding: 12px 14px; border-radius: 8px; border: 1px solid #dbe4ef; background: #f8fafc; color: #334155; font-size: 13px; line-height: 1.45; }
+.delivery-status p { margin: 6px 0 0; }
+.delivery-badge { display: inline-block; padding: 3px 10px; border-radius: 999px; font-size: 11px; font-weight: 800; letter-spacing: 0.03em; text-transform: uppercase; background: #e2e8f0; color: #334155; }
+.delivery-status.is-deliverable { border-color: #86efac; background: #f0fdf4; color: #166534; }
+.delivery-status.is-deliverable .delivery-badge { background: #16a34a; color: #fff; }
+.delivery-status.is-not-deliverable { border-color: #fca5a5; background: #fef2f2; color: #991b1b; }
+.delivery-status.is-not-deliverable .delivery-badge { background: #dc2626; color: #fff; }
+.checkout-form button[type="submit"]:disabled { opacity: 0.55; cursor: not-allowed; }
+html.dark-mode .delivery-status { background: #0f172a; border-color: #334155; color: #cbd5e1; }
+html.dark-mode .delivery-status .delivery-badge { background: #334155; color: #e2e8f0; }
+html.dark-mode .delivery-status.is-deliverable { background: rgba(22, 163, 74, 0.16); border-color: rgba(134, 239, 172, 0.45); color: #bbf7d0; }
+html.dark-mode .delivery-status.is-not-deliverable { background: rgba(220, 38, 38, 0.16); border-color: rgba(252, 165, 165, 0.45); color: #fecaca; }
 .auth-page { max-width: 520px; }
 
 @media (max-width: 800px) {

@@ -150,9 +150,12 @@ test("order total uses current catalog price instead of browser price", async ()
         name: "Test User",
         phone: "9876543210",
         address: "1 Main Street",
-        city: "Pune",
-        state: "MH",
-        pincode: "411001"
+        village: "Baroya",
+        district: "Ballia",
+        city: "Ballia",
+        state: "Uttar Pradesh",
+        country: "India",
+        pincode: "277201"
       },
       products: [{ id: 1, quantity: 2, price: 1 }]
     })
@@ -173,9 +176,12 @@ test("order rejects quantities above tracked stock", async () => {
         name: "Test User",
         phone: "9876543210",
         address: "1 Main Street",
-        city: "Pune",
-        state: "MH",
-        pincode: "411001"
+        village: "Baroya",
+        district: "Ballia",
+        city: "Ballia",
+        state: "Uttar Pradesh",
+        country: "India",
+        pincode: "277201"
       },
       products: [{ id: 1, quantity: 2 }]
     })
@@ -209,9 +215,12 @@ test("UPI orders use server prices and payment signatures are verified", async (
         name: "Test User",
         phone: "9876543210",
         address: "1 Main Street",
-        city: "Pune",
-        state: "MH",
-        pincode: "411001"
+        village: "Baroya",
+        district: "Ballia",
+        city: "Ballia",
+        state: "Uttar Pradesh",
+        country: "India",
+        pincode: "277201"
       },
       products: [{ id: 1, quantity: 2 }],
       paymentMethod: "UPI"
@@ -320,9 +329,12 @@ test("Bank Account orders use the secure gateway and are saved with the selected
         name: "Bank User",
         phone: "9876543210",
         address: "1 Main Street",
-        city: "Pune",
-        state: "MH",
-        pincode: "411001"
+        village: "Baroya",
+        district: "Ballia",
+        city: "Ballia",
+        state: "Uttar Pradesh",
+        country: "India",
+        pincode: "277201"
       },
       products: [{ id: 1, quantity: 1 }],
       paymentMethod: "Bank Account"
@@ -860,4 +872,109 @@ test("forgot-password and reset-password securely hash tokens, update password, 
     if (originalNodeEnv === undefined) delete process.env.NODE_ENV;
     else process.env.NODE_ENV = originalNodeEnv;
   }
+});
+
+test("orders validate real Mongoose schema (including string ah) and enforce Baroya, Ballia, UP delivery", async () => {
+  const notDeliverableMessage = "Sorry! Delivery is currently available only in Baroya Village, Ballia, Uttar Pradesh. Your location is outside our delivery service area.";
+
+  // Real Mongoose validation succeeds for product subdocuments with `type` and string/number `ah`
+  const orderDoc = new Order({
+    orderId: "DBSSCHEMA1",
+    customer: {
+      name: "Shreya",
+      phone: "9876543210",
+      email: "shreya@example.com",
+      address: "Near Temple",
+      village: "Baroya",
+      district: "Ballia",
+      city: "Ballia",
+      state: "Uttar Pradesh",
+      country: "India",
+      pincode: "277201"
+    },
+    products: [
+      { id: 1, model: "MXTT 1860N", brand: "Livfast", category: "Battery", type: "Inverter Battery", ah: "150", warranty: "36+24*", containerType: "TT", price: 13532, quantity: 1 },
+      { id: 2, model: "MXTT 2666", brand: "Livfast", category: "Battery", type: "Inverter Battery", ah: "230Ah", warranty: "66 Months", containerType: "Tall Tubular", price: 20988, quantity: 1 }
+    ],
+    total: 34720,
+    paymentMethod: "Cash on Delivery"
+  });
+  await orderDoc.validate();
+
+  // Case-insensitive valid location with "UP" shorthand is allowed and normalized
+  const validRes = await apiRequest("/orders", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      customer: {
+        name: "Shreya",
+        phone: "9876543210",
+        address: "Near Primary School",
+        village: "baroya",
+        district: "ballia",
+        state: "up",
+        country: "India",
+        pincode: "277201"
+      },
+      products: [{ id: 1, quantity: 1 }],
+      paymentMethod: "Cash on Delivery"
+    })
+  });
+  assert.equal(validRes.status, 201);
+  assert.equal(createdOrder.customer.village, "Baroya");
+  assert.equal(createdOrder.customer.district, "Ballia");
+  assert.equal(createdOrder.customer.state, "Uttar Pradesh");
+
+  // Unsupported locations are blocked with exact message
+  const blockedCases = [
+    { label: "other village in Ballia", village: "Bariya", district: "Ballia", state: "Uttar Pradesh", country: "India" },
+    { label: "other district in UP", village: "Baroya", district: "Varanasi", state: "Uttar Pradesh", country: "India" },
+    { label: "other state", village: "Baroya", district: "Ballia", state: "Bihar", country: "India" },
+    { label: "other country", village: "Baroya", district: "Ballia", state: "Uttar Pradesh", country: "Nepal" }
+  ];
+
+  for (const testCase of blockedCases) {
+    const res = await apiRequest("/orders", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        customer: {
+          name: "Test Buyer",
+          phone: "9876543210",
+          address: "Main Road",
+          village: testCase.village,
+          district: testCase.district,
+          state: testCase.state,
+          country: testCase.country,
+          pincode: "277201"
+        },
+        products: [{ id: 1, quantity: 1 }],
+        paymentMethod: "Cash on Delivery"
+      })
+    });
+    assert.equal(res.status, 400, testCase.label);
+    const body = await res.json();
+    assert.equal(body.deliverable, false, testCase.label);
+    assert.equal(body.message, notDeliverableMessage, testCase.label);
+  }
+
+  // Incomplete / invalid address details return 400
+  const incompleteRes = await apiRequest("/orders", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      customer: {
+        name: "Test Buyer",
+        phone: "12345",
+        address: "Main Road",
+        village: "",
+        district: "Ballia",
+        state: "Uttar Pradesh",
+        pincode: "2772"
+      },
+      products: [{ id: 1, quantity: 1 }],
+      paymentMethod: "Cash on Delivery"
+    })
+  });
+  assert.equal(incompleteRes.status, 400);
 });

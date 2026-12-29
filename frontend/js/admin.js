@@ -126,7 +126,7 @@ function renderAdminOrders(orders) {
       <strong>${adminPrice(order.total)}</strong></div>
     <div class="admin-order-details"><p><b>Placed:</b> ${adminEscape(new Date(order.createdAt).toLocaleString())}</p>
       <p><b>Phone:</b> ${adminEscape(order.customer.phone)}${order.customer.email ? ` · ${adminEscape(order.customer.email)}` : ""}</p>
-      <p><b>Address:</b> ${adminEscape([order.customer.address, order.customer.city, order.customer.state, order.customer.pincode].filter(Boolean).join(", "))}</p>
+      <p><b>Address:</b> ${adminEscape([order.customer.address, order.customer.village, order.customer.district || order.customer.city, order.customer.state, order.customer.pincode, order.customer.country].filter(Boolean).join(", "))}</p>
       <p><b>Payment:</b> ${adminEscape(order.paymentMethod)} · ${adminEscape(order.paymentStatus)}</p>
       <ul>${order.products.map((product) => `<li>${adminEscape(product.model || product.name)} × ${adminEscape(product.quantity)} — ${adminPrice(product.price * product.quantity)}</li>`).join("")}</ul>
     </div>

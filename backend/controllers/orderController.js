@@ -3,17 +3,74 @@ const Product = require("../models/Product");
 const razorpay = require("../services/razorpay");
 
 const DELIVERY_CHARGE = 200;
+const NOT_DELIVERABLE_MESSAGE = "Sorry! Delivery is currently available only in Baroya Village, Ballia, Uttar Pradesh. Your location is outside our delivery service area.";
+
+const normalizePlace = (value) => String(value || "")
+  .toLowerCase()
+  .replace(/\./g, "")
+  .replace(/\s+/g, " ")
+  .trim();
+
+const normalizeVillage = (value) => normalizePlace(value)
+  .replace(/^village\s+/, "")
+  .replace(/\s+village$/, "")
+  .trim();
+
+function isDeliverableLocation({ country, state, district, village }) {
+  const normCountry = normalizePlace(country || "India");
+  const normState = normalizePlace(state);
+  const normDistrict = normalizePlace(district);
+  const normVillage = normalizeVillage(village);
+
+  return (normCountry === "india" || normCountry === "in")
+    && (normState === "uttar pradesh" || normState === "up")
+    && normDistrict === "ballia"
+    && normVillage === "baroya";
+}
 
 exports.createOrder = async (req, res, next) => {
   try {
     const { customer, products, paymentMethod } = req.body || {};
     const selectedPaymentMethod = paymentMethod || "Cash on Delivery";
-    const requiredCustomerFields = ["name", "phone", "address", "city", "state", "pincode"];
-    if (!customer || requiredCustomerFields.some((field) => (
-      typeof customer[field] !== "string" || !customer[field].trim()
-    ))) {
+    if (!customer || typeof customer !== "object") {
       return res.status(400).json({ success: false, message: "Please provide complete customer details" });
     }
+
+    const name = typeof customer.name === "string" ? customer.name.trim() : "";
+    const phoneRaw = typeof customer.phone === "string" ? customer.phone.trim() : "";
+    const phoneDigits = phoneRaw.replace(/\D/g, "");
+    const phone = phoneDigits.length === 12 && phoneDigits.startsWith("91") ? phoneDigits.slice(2) : phoneDigits;
+    const email = typeof customer.email === "string" ? customer.email.trim().toLowerCase() : "";
+    const address = typeof customer.address === "string" ? customer.address.trim() : "";
+    const village = typeof customer.village === "string" ? customer.village.trim() : "";
+    const district = typeof customer.district === "string" ? customer.district.trim() : "";
+    const city = typeof customer.city === "string" && customer.city.trim() ? customer.city.trim() : district;
+    const state = typeof customer.state === "string" ? customer.state.trim() : "";
+    const country = typeof customer.country === "string" && customer.country.trim() ? customer.country.trim() : "India";
+    const pincode = typeof customer.pincode === "string" ? customer.pincode.trim() : "";
+
+    if (!name || name.length > 100 || !/^[6-9]\d{9}$/.test(phone)
+      || !address || address.length > 500
+      || !village || !district || !state
+      || !/^\d{6}$/.test(pincode)) {
+      return res.status(400).json({
+        success: false,
+        message: "Please provide valid name, 10-digit mobile number, address, village, district, state, and 6-digit PIN code"
+      });
+    }
+
+    if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      return res.status(400).json({ success: false, message: "Please provide a valid email address" });
+    }
+
+    if (!isDeliverableLocation({ country, state, district, village })) {
+      return res.status(400).json({
+        success: false,
+        deliverable: false,
+        message: NOT_DELIVERABLE_MESSAGE
+      });
+    }
+
     if (!Array.isArray(products) || products.length === 0) {
       return res.status(400).json({ success: false, message: "Cart is empty" });
     }
@@ -25,13 +82,6 @@ exports.createOrder = async (req, res, next) => {
     }
     if (!["Cash on Delivery", "UPI", "Bank Account"].includes(selectedPaymentMethod)) {
       return res.status(400).json({ success: false, message: "Unsupported payment method" });
-    }
-
-    if (customer.email && (
-      typeof customer.email !== "string"
-      || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(customer.email.trim())
-    )) {
-      return res.status(400).json({ success: false, message: "Please provide a valid email address" });
     }
 
     const productIds = [...new Set(products.map((product) => product.id))];
@@ -53,12 +103,12 @@ exports.createOrder = async (req, res, next) => {
       return {
         id: product.id,
         model: product.model,
-        brand: product.brand,
-        category: product.category,
-        type: product.type,
-        ah: product.ah,
-        warranty: product.warranty,
-        containerType: product.containerType,
+        brand: product.brand || "",
+        category: product.category || "",
+        type: product.type || "",
+        ah: product.ah == null ? "" : String(product.ah),
+        warranty: product.warranty || "",
+        containerType: product.containerType || "",
         price: product.price,
         quantity
       };
@@ -84,8 +134,16 @@ exports.createOrder = async (req, res, next) => {
     const order = await Order.create({
       orderId,
       customer: {
-        ...Object.fromEntries(requiredCustomerFields.map((field) => [field, customer[field].trim()])),
-        email: typeof customer.email === "string" ? customer.email.trim().toLowerCase() : ""
+        name,
+        phone,
+        email,
+        address,
+        village: "Baroya",
+        district: "Ballia",
+        city: city || "Ballia",
+        state: "Uttar Pradesh",
+        country: "India",
+        pincode
       },
       products: orderProducts,
       total,

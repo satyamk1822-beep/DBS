@@ -1505,6 +1505,45 @@ function renderCart() {
   applyLanguagePreference();
 }
 
+const NOT_DELIVERABLE_MESSAGE = "Sorry! Delivery is currently available only in Baroya Village, Ballia, Uttar Pradesh. Your location is outside our delivery service area.";
+
+function normalizeDeliveryPlace(value) {
+  return String(value || "")
+    .toLowerCase()
+    .replace(/\./g, "")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function normalizeDeliveryVillage(value) {
+  return normalizeDeliveryPlace(value)
+    .replace(/^village\s+/, "")
+    .replace(/\s+village$/, "")
+    .trim();
+}
+
+function checkDeliveryAvailability({ country, state, district, village }) {
+  const normCountry = normalizeDeliveryPlace(country || "India");
+  const normState = normalizeDeliveryPlace(state);
+  const normDistrict = normalizeDeliveryPlace(district);
+  const normVillage = normalizeDeliveryVillage(village);
+
+  if (!normVillage || !normDistrict || !normState) {
+    return { status: "pending", deliverable: false, label: "Check Delivery", message: "Enter your village, district, and state to verify delivery availability (currently serving Baroya Village, Ballia, Uttar Pradesh only)." };
+  }
+
+  const isIndia = normCountry === "india" || normCountry === "in";
+  const isUP = normState === "uttar pradesh" || normState === "up";
+  const isBallia = normDistrict === "ballia";
+  const isBaroya = normVillage === "baroya";
+
+  if (isIndia && isUP && isBallia && isBaroya) {
+    return { status: "deliverable", deliverable: true, label: "Deliverable", message: "Delivery is available for Baroya Village, Ballia, Uttar Pradesh." };
+  }
+
+  return { status: "not-deliverable", deliverable: false, label: "Not Deliverable", message: NOT_DELIVERABLE_MESSAGE };
+}
+
 function renderCheckout() {
   const container = document.getElementById("checkoutContent");
   if (!container) return;
@@ -1515,29 +1554,90 @@ function renderCheckout() {
   const subtotal = cart.reduce((sum, item) => sum + item.price * item.quantity, 0);
   const deliveryCharge = deliveryChargeFor(cart);
   container.innerHTML = `<div class="checkout-layout"><form class="checkout-form" id="checkoutForm">
-    <label>Full name<input name="name" maxlength="100" required></label>
-    <div class="form-row"><label>Mobile number<input name="phone" type="tel" pattern="[6-9][0-9]{9}" maxlength="10" required></label><label>Email<input name="email" type="email"></label></div>
-    <label>Complete address<textarea name="address" maxlength="500" required></textarea></label>
-    <div class="form-row"><label>City<input name="city" required></label><label>State<input name="state" required></label></div>
-    <label>PIN code<input name="pincode" pattern="[0-9]{6}" maxlength="6" required></label>
+    <label>Full name<input name="name" maxlength="100" placeholder="Enter your full name" required></label>
+    <div class="form-row"><label>Mobile number<input name="phone" type="tel" pattern="[6-9][0-9]{9}" maxlength="10" placeholder="10-digit mobile number" required></label><label>Email (optional)<input name="email" type="email" placeholder="you@example.com"></label></div>
+    <label>Complete address (House No. / Landmark)<textarea name="address" maxlength="500" placeholder="House number, street, nearby landmark" required></textarea></label>
+    <div class="form-row"><label>Village<input name="village" maxlength="100" placeholder="Baroya" required></label><label>District<input name="district" maxlength="100" placeholder="Ballia" required></label></div>
+    <div class="form-row"><label>State<input name="state" maxlength="100" placeholder="Uttar Pradesh" required></label><label>Country<input name="country" maxlength="60" value="India" required></label></div>
+    <label>PIN code<input name="pincode" pattern="[0-9]{6}" maxlength="6" placeholder="6-digit PIN code" required></label>
+    <div class="delivery-status" id="deliveryStatus" aria-live="polite">
+      <span class="delivery-badge">Delivery Area</span>
+      <p>Enter your village, district, and state to verify delivery availability (currently serving Baroya Village, Ballia, Uttar Pradesh only).</p>
+    </div>
     <fieldset class="payment-box"><legend>Payment method</legend>
       <label class="payment-option"><input type="radio" name="paymentMethod" value="Cash on Delivery" checked> Cash on Delivery</label>
       <label class="payment-option"><input type="radio" name="paymentMethod" value="UPI"> Pay securely with UPI (PhonePe, Google Pay, Paytm, BHIM)</label>
       <label class="payment-option"><input type="radio" name="paymentMethod" value="Bank Account"> Pay from Bank Account (Net Banking)</label>
     </fieldset>
-    <button class="primary-button summary-button" type="submit">Place order →</button><p class="form-message" id="checkoutMessage" aria-live="polite"></p>
+    <button class="primary-button summary-button" id="placeOrderButton" type="submit">Place order →</button><p class="form-message" id="checkoutMessage" aria-live="polite"></p>
   </form><aside class="order-summary"><h2>Your order</h2>${cart.map((item) => `<div class="order-product"><h4>${escapeHtml(item.model)}</h4><p>Quantity: ${item.quantity} · ${formatPrice(item.price * item.quantity)}</p></div>`).join("")}<div class="summary-row"><span>Delivery</span><strong>${formatPrice(deliveryCharge)}</strong></div><div class="summary-row summary-total"><span>Total</span><strong>${formatPrice(subtotal + deliveryCharge)}</strong></div></aside></div>`;
   applyLanguagePreference();
 
-  document.getElementById("checkoutForm").addEventListener("submit", async (event) => {
+  const form = document.getElementById("checkoutForm");
+  const deliveryStatus = document.getElementById("deliveryStatus");
+  const submitButton = document.getElementById("placeOrderButton");
+  const message = document.getElementById("checkoutMessage");
+
+  const setCheckoutMessage = (text, kind = "") => {
+    message.textContent = text;
+    message.className = kind ? `form-message is-${kind}` : "form-message";
+  };
+
+  const updateDeliveryStatus = () => {
+    const check = checkDeliveryAvailability({
+      country: form.elements.country.value,
+      state: form.elements.state.value,
+      district: form.elements.district.value,
+      village: form.elements.village.value
+    });
+
+    deliveryStatus.className = `delivery-status${check.status === "deliverable" ? " is-deliverable" : check.status === "not-deliverable" ? " is-not-deliverable" : ""}`;
+    deliveryStatus.innerHTML = `<span class="delivery-badge">${escapeHtml(check.label)}</span><p>${escapeHtml(check.message)}</p>`;
+    submitButton.disabled = check.status === "not-deliverable";
+    if (check.status === "not-deliverable") {
+      setCheckoutMessage(NOT_DELIVERABLE_MESSAGE, "error");
+    } else if (message.textContent === NOT_DELIVERABLE_MESSAGE) {
+      setCheckoutMessage("");
+    }
+    return check;
+  };
+
+  ["village", "district", "state", "country"].forEach((field) => {
+    form.elements[field].addEventListener("input", updateDeliveryStatus);
+    form.elements[field].addEventListener("change", updateDeliveryStatus);
+  });
+  updateDeliveryStatus();
+
+  form.addEventListener("submit", async (event) => {
     event.preventDefault();
-    const form = event.currentTarget;
     const formData = new FormData(form);
-    const customer = Object.fromEntries(["name", "phone", "email", "address", "city", "state", "pincode"].map((key) => [key, formData.get(key).trim()]));
-    const message = document.getElementById("checkoutMessage");
-    const button = form.querySelector('button[type="submit"]');
-    button.disabled = true;
-    message.textContent = "Placing your order...";
+    const customer = {
+      name: String(formData.get("name") || "").trim(),
+      phone: String(formData.get("phone") || "").trim(),
+      email: String(formData.get("email") || "").trim(),
+      address: String(formData.get("address") || "").trim(),
+      village: String(formData.get("village") || "").trim(),
+      district: String(formData.get("district") || "").trim(),
+      city: String(formData.get("district") || "").trim(),
+      state: String(formData.get("state") || "").trim(),
+      country: String(formData.get("country") || "India").trim(),
+      pincode: String(formData.get("pincode") || "").trim()
+    };
+
+    if (!customer.name || !/^[6-9]\d{9}$/.test(customer.phone) || !customer.address
+      || !customer.village || !customer.district || !customer.state || !/^\d{6}$/.test(customer.pincode)) {
+      setCheckoutMessage("Please enter valid name, 10-digit mobile number, address, village, district, state, and 6-digit PIN code.", "error");
+      return;
+    }
+
+    const deliveryCheck = updateDeliveryStatus();
+    if (!deliveryCheck.deliverable) {
+      setCheckoutMessage(NOT_DELIVERABLE_MESSAGE, "error");
+      return;
+    }
+
+    submitButton.disabled = true;
+    setCheckoutMessage("Placing your order...");
     try {
       const paymentMethod = formData.get("paymentMethod");
       const result = await requestApi("orders", {
@@ -1583,22 +1683,22 @@ function renderCheckout() {
               saveCart();
               showCheckoutSuccess(customer, verified.order);
             } catch (error) {
-              message.textContent = `${error.message || "Payment verification failed."} Contact support with order ${result.order.orderId} if you were charged.`;
-              button.disabled = false;
+              setCheckoutMessage(`${error.message || "Payment verification failed."} Contact support with order ${result.order.orderId} if you were charged.`, "error");
+              submitButton.disabled = false;
             }
           },
           modal: {
             ondismiss: () => {
-              message.textContent = "Payment was not completed. Your cart is unchanged.";
-              button.disabled = false;
+              setCheckoutMessage("Payment was not completed. Your cart is unchanged.", "error");
+              submitButton.disabled = false;
             }
           }
         });
         checkout.on("payment.failed", (payment) => {
-          message.textContent = payment.error.description || "Payment failed. Please try again.";
-          button.disabled = false;
+          setCheckoutMessage(payment.error.description || "Payment failed. Please try again.", "error");
+          submitButton.disabled = false;
         });
-        message.textContent = "Complete payment in the secure checkout window...";
+        setCheckoutMessage("Complete payment in the secure checkout window...");
         checkout.open();
         return;
       }
@@ -1606,8 +1706,8 @@ function renderCheckout() {
       saveCart();
       showCheckoutSuccess(customer, result.order);
     } catch (error) {
-      message.textContent = error.message || "Unable to connect to the server. Please try again.";
-      button.disabled = false;
+      setCheckoutMessage(error.message || "Unable to connect to the server. Please try again.", "error");
+      updateDeliveryStatus();
     }
   });
 }
