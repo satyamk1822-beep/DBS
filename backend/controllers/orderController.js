@@ -3,7 +3,7 @@ const Product = require("../models/Product");
 const razorpay = require("../services/razorpay");
 
 const DELIVERY_CHARGE = 200;
-const NOT_DELIVERABLE_MESSAGE = "Sorry! Delivery is currently available only in Baroya Village, Ballia, Uttar Pradesh. Your location is outside our delivery service area.";
+const NOT_DELIVERABLE_MESSAGE = "Sorry! Delivery is currently available only in Bariya Village, Ballia, Uttar Pradesh. Your location is outside our delivery service area.";
 
 const normalizePlace = (value) => String(value || "")
   .toLowerCase()
@@ -25,7 +25,7 @@ function isDeliverableLocation({ country, state, district, village }) {
   return (normCountry === "india" || normCountry === "in")
     && (normState === "uttar pradesh" || normState === "up")
     && normDistrict === "ballia"
-    && normVillage === "baroya";
+    && normVillage === "bariya";
 }
 
 exports.createOrder = async (req, res, next) => {
@@ -138,7 +138,7 @@ exports.createOrder = async (req, res, next) => {
         phone,
         email,
         address,
-        village: "Baroya",
+        village: "Bariya",
         district: "Ballia",
         city: city || "Ballia",
         state: "Uttar Pradesh",

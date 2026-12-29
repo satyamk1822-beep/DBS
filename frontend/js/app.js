@@ -1505,7 +1505,7 @@ function renderCart() {
   applyLanguagePreference();
 }
 
-const NOT_DELIVERABLE_MESSAGE = "Sorry! Delivery is currently available only in Baroya Village, Ballia, Uttar Pradesh. Your location is outside our delivery service area.";
+const NOT_DELIVERABLE_MESSAGE = "Sorry! Delivery is currently available only in Bariya Village, Ballia, Uttar Pradesh. Your location is outside our delivery service area.";
 
 function normalizeDeliveryPlace(value) {
   return String(value || "")
@@ -1529,16 +1529,16 @@ function checkDeliveryAvailability({ country, state, district, village }) {
   const normVillage = normalizeDeliveryVillage(village);
 
   if (!normVillage || !normDistrict || !normState) {
-    return { status: "pending", deliverable: false, label: "Check Delivery", message: "Enter your village, district, and state to verify delivery availability (currently serving Baroya Village, Ballia, Uttar Pradesh only)." };
+    return { status: "pending", deliverable: false, label: "Check Delivery", message: "Enter your village, district, and state to verify delivery availability (currently serving Bariya Village, Ballia, Uttar Pradesh only)." };
   }
 
   const isIndia = normCountry === "india" || normCountry === "in";
   const isUP = normState === "uttar pradesh" || normState === "up";
   const isBallia = normDistrict === "ballia";
-  const isBaroya = normVillage === "baroya";
+  const isBariya = normVillage === "bariya";
 
-  if (isIndia && isUP && isBallia && isBaroya) {
-    return { status: "deliverable", deliverable: true, label: "Deliverable", message: "Delivery is available for Baroya Village, Ballia, Uttar Pradesh." };
+  if (isIndia && isUP && isBallia && isBariya) {
+    return { status: "deliverable", deliverable: true, label: "Deliverable", message: "Delivery is available for Bariya Village, Ballia, Uttar Pradesh." };
   }
 
   return { status: "not-deliverable", deliverable: false, label: "Not Deliverable", message: NOT_DELIVERABLE_MESSAGE };
@@ -1557,12 +1557,12 @@ function renderCheckout() {
     <label>Full name<input name="name" maxlength="100" placeholder="Enter your full name" required></label>
     <div class="form-row"><label>Mobile number<input name="phone" type="tel" pattern="[6-9][0-9]{9}" maxlength="10" placeholder="10-digit mobile number" required></label><label>Email (optional)<input name="email" type="email" placeholder="you@example.com"></label></div>
     <label>Complete address (House No. / Landmark)<textarea name="address" maxlength="500" placeholder="House number, street, nearby landmark" required></textarea></label>
-    <div class="form-row"><label>Village<input name="village" maxlength="100" placeholder="Baroya" required></label><label>District<input name="district" maxlength="100" placeholder="Ballia" required></label></div>
+    <div class="form-row"><label>Village<input name="village" maxlength="100" placeholder="Bariya" required></label><label>District<input name="district" maxlength="100" placeholder="Ballia" required></label></div>
     <div class="form-row"><label>State<input name="state" maxlength="100" placeholder="Uttar Pradesh" required></label><label>Country<input name="country" maxlength="60" value="India" required></label></div>
     <label>PIN code<input name="pincode" pattern="[0-9]{6}" maxlength="6" placeholder="6-digit PIN code" required></label>
     <div class="delivery-status" id="deliveryStatus" aria-live="polite">
       <span class="delivery-badge">Delivery Area</span>
-      <p>Enter your village, district, and state to verify delivery availability (currently serving Baroya Village, Ballia, Uttar Pradesh only).</p>
+      <p>Enter your village, district, and state to verify delivery availability (currently serving Bariya Village, Ballia, Uttar Pradesh only).</p>
     </div>
     <fieldset class="payment-box"><legend>Payment method</legend>
       <label class="payment-option"><input type="radio" name="paymentMethod" value="Cash on Delivery" checked> Cash on Delivery</label>

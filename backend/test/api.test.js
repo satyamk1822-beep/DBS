@@ -150,7 +150,7 @@ test("order total uses current catalog price instead of browser price", async ()
         name: "Test User",
         phone: "9876543210",
         address: "1 Main Street",
-        village: "Baroya",
+        village: "Bariya",
         district: "Ballia",
         city: "Ballia",
         state: "Uttar Pradesh",
@@ -176,7 +176,7 @@ test("order rejects quantities above tracked stock", async () => {
         name: "Test User",
         phone: "9876543210",
         address: "1 Main Street",
-        village: "Baroya",
+        village: "Bariya",
         district: "Ballia",
         city: "Ballia",
         state: "Uttar Pradesh",
@@ -215,7 +215,7 @@ test("UPI orders use server prices and payment signatures are verified", async (
         name: "Test User",
         phone: "9876543210",
         address: "1 Main Street",
-        village: "Baroya",
+        village: "Bariya",
         district: "Ballia",
         city: "Ballia",
         state: "Uttar Pradesh",
@@ -329,7 +329,7 @@ test("Bank Account orders use the secure gateway and are saved with the selected
         name: "Bank User",
         phone: "9876543210",
         address: "1 Main Street",
-        village: "Baroya",
+        village: "Bariya",
         district: "Ballia",
         city: "Ballia",
         state: "Uttar Pradesh",
@@ -874,8 +874,8 @@ test("forgot-password and reset-password securely hash tokens, update password, 
   }
 });
 
-test("orders validate real Mongoose schema (including string ah) and enforce Baroya, Ballia, UP delivery", async () => {
-  const notDeliverableMessage = "Sorry! Delivery is currently available only in Baroya Village, Ballia, Uttar Pradesh. Your location is outside our delivery service area.";
+test("orders validate real Mongoose schema (including string ah) and enforce Bariya, Ballia, UP delivery", async () => {
+  const notDeliverableMessage = "Sorry! Delivery is currently available only in Bariya Village, Ballia, Uttar Pradesh. Your location is outside our delivery service area.";
 
   // Real Mongoose validation succeeds for product subdocuments with `type` and string/number `ah`
   const orderDoc = new Order({
@@ -885,7 +885,7 @@ test("orders validate real Mongoose schema (including string ah) and enforce Bar
       phone: "9876543210",
       email: "shreya@example.com",
       address: "Near Temple",
-      village: "Baroya",
+      village: "Bariya",
       district: "Ballia",
       city: "Ballia",
       state: "Uttar Pradesh",
@@ -910,7 +910,7 @@ test("orders validate real Mongoose schema (including string ah) and enforce Bar
         name: "Shreya",
         phone: "9876543210",
         address: "Near Primary School",
-        village: "baroya",
+        village: "bariya",
         district: "ballia",
         state: "up",
         country: "India",
@@ -921,16 +921,16 @@ test("orders validate real Mongoose schema (including string ah) and enforce Bar
     })
   });
   assert.equal(validRes.status, 201);
-  assert.equal(createdOrder.customer.village, "Baroya");
+  assert.equal(createdOrder.customer.village, "Bariya");
   assert.equal(createdOrder.customer.district, "Ballia");
   assert.equal(createdOrder.customer.state, "Uttar Pradesh");
 
   // Unsupported locations are blocked with exact message
   const blockedCases = [
-    { label: "other village in Ballia", village: "Bariya", district: "Ballia", state: "Uttar Pradesh", country: "India" },
-    { label: "other district in UP", village: "Baroya", district: "Varanasi", state: "Uttar Pradesh", country: "India" },
-    { label: "other state", village: "Baroya", district: "Ballia", state: "Bihar", country: "India" },
-    { label: "other country", village: "Baroya", district: "Ballia", state: "Uttar Pradesh", country: "Nepal" }
+    { label: "other village in Ballia", village: "Rasra", district: "Ballia", state: "Uttar Pradesh", country: "India" },
+    { label: "other district in UP", village: "Bariya", district: "Varanasi", state: "Uttar Pradesh", country: "India" },
+    { label: "other state", village: "Bariya", district: "Ballia", state: "Bihar", country: "India" },
+    { label: "other country", village: "Bariya", district: "Ballia", state: "Uttar Pradesh", country: "Nepal" }
   ];
 
   for (const testCase of blockedCases) {
