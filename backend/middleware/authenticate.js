@@ -18,9 +18,13 @@ module.exports = async (req, res, next) => {
 
   try {
     const payload = jwt.verify(token, secret);
-    const user = await User.findById(payload.sub).select("name email phone");
+    const user = await User.findById(payload.sub).select("name email phone passwordChangedAt");
     if (!user) {
       return res.status(401).json({ success: false, message: "Your session is no longer valid" });
+    }
+    if (user.passwordChangedAt && typeof payload.iat === "number"
+      && payload.iat * 1000 < new Date(user.passwordChangedAt).getTime() - 1000) {
+      return res.status(401).json({ success: false, message: "Your password was changed. Please sign in again." });
     }
     req.user = user;
     next();

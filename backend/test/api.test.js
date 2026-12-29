@@ -718,3 +718,146 @@ test("CORS allows both 5500 and 5501 dev origins and auth/me is not login-rate-l
     assert.equal(meResponse.status, 200);
   }
 });
+
+test("forgot-password and reset-password securely hash tokens, update password, and invalidate old JWTs", async () => {
+  const bcrypt = require("bcryptjs");
+  const mailer = require("../services/mailer");
+  const originalFindOne = User.findOne;
+  const originalFindById = User.findById;
+  const originalIsConfigured = mailer.isConfigured;
+  const originalSendEmail = mailer.sendPasswordResetEmail;
+  const originalNodeEnv = process.env.NODE_ENV;
+
+  let savedUser = {
+    id: "reset-user",
+    _id: { toString: () => "reset-user" },
+    name: "Reset User",
+    email: "reset@example.com",
+    phone: "9876543210",
+    passwordHash: await bcrypt.hash("oldPassword1", 4),
+    resetPasswordTokenHash: "",
+    resetPasswordExpiresAt: null,
+    passwordChangedAt: null,
+    async save() {}
+  };
+  let sentResetUrl = "";
+
+  try {
+    mailer.isConfigured = () => true;
+    mailer.sendPasswordResetEmail = async ({ to, resetUrl }) => {
+      assert.equal(to, savedUser.email);
+      sentResetUrl = resetUrl;
+    };
+
+    User.findOne = (filter) => ({
+      select: async () => {
+        if (filter.email === savedUser.email) return savedUser;
+        if (filter.resetPasswordTokenHash
+          && filter.resetPasswordTokenHash === savedUser.resetPasswordTokenHash
+          && savedUser.resetPasswordExpiresAt
+          && savedUser.resetPasswordExpiresAt > new Date()) {
+          return savedUser;
+        }
+        return null;
+      }
+    });
+
+    // Rejects invalid email
+    const badEmailRes = await apiRequest("/auth/forgot-password", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ email: "not-an-email" })
+    });
+    assert.equal(badEmailRes.status, 400);
+
+    // Returns generic 200 for unknown email (no enumeration)
+    const unknownRes = await apiRequest("/auth/forgot-password", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ email: "missing@example.com" })
+    });
+    assert.equal(unknownRes.status, 200);
+    assert.equal(sentResetUrl, "");
+
+    // Generates hashed token and sends reset link containing raw token
+    const forgotRes = await apiRequest("/auth/forgot-password", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ email: savedUser.email })
+    });
+    assert.equal(forgotRes.status, 200);
+    const forgotBody = await forgotRes.json();
+    assert.equal(forgotBody.token, undefined);
+    assert.ok(sentResetUrl.includes("/reset-password.html?token="));
+    const rawToken = new URL(sentResetUrl).searchParams.get("token");
+    assert.match(rawToken, /^[a-f0-9]{64}$/);
+    const expectedHash = crypto.createHash("sha256").update(rawToken).digest("hex");
+    assert.equal(savedUser.resetPasswordTokenHash, expectedHash);
+    assert.ok(savedUser.resetPasswordExpiresAt > new Date());
+
+    // Rejects malformed token and short password
+    const badTokenRes = await apiRequest("/auth/reset-password", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ token: "bad", password: "newPassword1" })
+    });
+    assert.equal(badTokenRes.status, 400);
+
+    const shortPassRes = await apiRequest("/auth/reset-password", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ token: rawToken, password: "123" })
+    });
+    assert.equal(shortPassRes.status, 400);
+
+    // Capture a JWT issued before password reset
+    const oldToken = jwt.sign(
+      { sub: "reset-user", iat: Math.floor(Date.now() / 1000) - 60 },
+      process.env.JWT_SECRET
+    );
+
+    // Resets password and clears single-use token
+    const resetRes = await apiRequest("/auth/reset-password", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ token: rawToken, password: "newPassword1" })
+    });
+    assert.equal(resetRes.status, 200);
+    assert.equal(await bcrypt.compare("newPassword1", savedUser.passwordHash), true);
+    assert.equal(savedUser.resetPasswordTokenHash, "");
+    assert.equal(savedUser.resetPasswordExpiresAt, null);
+    assert.ok(savedUser.passwordChangedAt instanceof Date);
+
+    // Reusing the same token fails
+    const reuseRes = await apiRequest("/auth/reset-password", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ token: rawToken, password: "anotherPassword1" })
+    });
+    assert.equal(reuseRes.status, 400);
+
+    // Old JWT issued before passwordChangedAt is rejected
+    User.findById = () => ({ select: async () => savedUser });
+    const oldTokenRes = await apiRequest("/auth/me", {
+      headers: { Authorization: `Bearer ${oldToken}` }
+    });
+    assert.equal(oldTokenRes.status, 401);
+
+    // Production without SMTP returns 503
+    mailer.isConfigured = () => false;
+    process.env.NODE_ENV = "production";
+    const unconfiguredRes = await apiRequest("/auth/forgot-password", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ email: savedUser.email })
+    });
+    assert.equal(unconfiguredRes.status, 503);
+  } finally {
+    User.findOne = originalFindOne;
+    User.findById = originalFindById;
+    mailer.isConfigured = originalIsConfigured;
+    mailer.sendPasswordResetEmail = originalSendEmail;
+    if (originalNodeEnv === undefined) delete process.env.NODE_ENV;
+    else process.env.NODE_ENV = originalNodeEnv;
+  }
+});

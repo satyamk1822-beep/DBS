@@ -1,6 +1,24 @@
+const crypto = require("crypto");
 const bcrypt = require("bcryptjs");
 const jwt = require("jsonwebtoken");
 const User = require("../models/User");
+const mailer = require("../services/mailer");
+
+const RESET_TOKEN_TTL_MS = 15 * 60 * 1000;
+const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+const hashResetToken = (token) => crypto.createHash("sha256").update(token).digest("hex");
+
+const getAppBaseUrl = (req) => {
+  if (process.env.APP_URL) return process.env.APP_URL.trim().replace(/\/$/, "");
+  const origin = req.get("origin");
+  if (origin) return origin.trim().replace(/\/$/, "");
+  const forwardedHost = req.get("x-forwarded-host");
+  const host = (forwardedHost ? forwardedHost.split(",")[0] : req.get("host") || "").trim();
+  const forwardedProto = req.get("x-forwarded-proto");
+  const protocol = (forwardedProto ? forwardedProto.split(",")[0] : req.protocol || "https").trim();
+  return `${protocol}://${host}`;
+};
 
 const getJwtSecret = () => {
   const secret = process.env.JWT_SECRET;
@@ -94,6 +112,88 @@ exports.login = async (req, res, next) => {
     }
 
     res.json({ success: true, token: createToken(user), user: publicUser(user) });
+  } catch (error) {
+    next(error);
+  }
+};
+
+exports.forgotPassword = async (req, res, next) => {
+  try {
+    const body = req.body || {};
+    const email = typeof body.email === "string" ? body.email.trim().toLowerCase() : "";
+    if (!EMAIL_REGEX.test(email)) {
+      return res.status(400).json({ success: false, message: "Please enter a valid email address" });
+    }
+
+    const emailConfigured = mailer.isConfigured();
+    if (!emailConfigured && process.env.NODE_ENV === "production") {
+      return res.status(503).json({
+        success: false,
+        message: "Password reset email service is not configured yet. Please contact support."
+      });
+    }
+
+    const genericMessage = "If an account with that email exists, a password reset link has been sent.";
+    const user = await User.findOne({ email }).select("+resetPasswordTokenHash +resetPasswordExpiresAt");
+    if (!user) {
+      return res.json({ success: true, message: genericMessage });
+    }
+
+    const rawToken = crypto.randomBytes(32).toString("hex");
+    user.resetPasswordTokenHash = hashResetToken(rawToken);
+    user.resetPasswordExpiresAt = new Date(Date.now() + RESET_TOKEN_TTL_MS);
+    await user.save();
+
+    const resetUrl = `${getAppBaseUrl(req)}/reset-password.html?token=${rawToken}`;
+    if (emailConfigured) {
+      try {
+        await mailer.sendPasswordResetEmail({ to: user.email, name: user.name, resetUrl });
+      } catch (mailError) {
+        user.resetPasswordTokenHash = "";
+        user.resetPasswordExpiresAt = null;
+        await user.save();
+        throw mailError;
+      }
+    } else {
+      console.warn(`[DEV] SMTP not configured. Password reset link for ${user.email}: ${resetUrl}`);
+    }
+
+    res.json({ success: true, message: genericMessage });
+  } catch (error) {
+    next(error);
+  }
+};
+
+exports.resetPassword = async (req, res, next) => {
+  try {
+    const body = req.body || {};
+    const token = typeof body.token === "string" ? body.token.trim() : "";
+    const password = typeof body.password === "string" ? body.password : "";
+
+    if (!/^[a-f0-9]{64}$/i.test(token)) {
+      return res.status(400).json({ success: false, message: "Reset link is invalid or has expired. Please request a new one." });
+    }
+    if (password.length < 6 || password.length > 72) {
+      return res.status(400).json({ success: false, message: "Password must be between 6 and 72 characters" });
+    }
+
+    const tokenHash = hashResetToken(token);
+    const user = await User.findOne({
+      resetPasswordTokenHash: tokenHash,
+      resetPasswordExpiresAt: { $gt: new Date() }
+    }).select("+resetPasswordTokenHash +resetPasswordExpiresAt +passwordHash");
+
+    if (!user) {
+      return res.status(400).json({ success: false, message: "Reset link is invalid or has expired. Please request a new one." });
+    }
+
+    user.passwordHash = await bcrypt.hash(password, 12);
+    user.resetPasswordTokenHash = "";
+    user.resetPasswordExpiresAt = null;
+    user.passwordChangedAt = new Date();
+    await user.save();
+
+    res.json({ success: true, message: "Password updated successfully. You can now log in." });
   } catch (error) {
     next(error);
   }
