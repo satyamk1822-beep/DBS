@@ -587,3 +587,134 @@ test("health and API routes ensure database connectivity and return 503 on failu
     Product.find = originalFind;
   }
 });
+
+test("phone login matches 10-digit and 91-prefixed numbers and email login avoids empty phone match", async () => {
+  const originalFindOne = User.findOne;
+  const originalSecret = process.env.JWT_SECRET;
+  const queries = [];
+  const bcrypt = require("bcryptjs");
+  const passwordHash = await bcrypt.hash("secret123", 4);
+  const storedUser = {
+    id: "phone-user",
+    _id: { toString: () => "phone-user" },
+    name: "Phone User",
+    email: "phone@example.com",
+    phone: "918090956226",
+    passwordHash
+  };
+
+  try {
+    User.findOne = (query) => {
+      queries.push(query);
+      return {
+        select: async () => {
+          if (query.email === storedUser.email) return storedUser;
+          if (query.$or && query.$or.some((clause) => clause.email === storedUser.email
+            || (clause.phone && clause.phone.$in && clause.phone.$in.includes(storedUser.phone)))) {
+            return storedUser;
+          }
+          return null;
+        }
+      };
+    };
+
+    const emailRes = await apiRequest("/auth/login", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ identifier: "phone@example.com", password: "secret123" })
+    });
+    assert.equal(emailRes.status, 200);
+    assert.deepEqual(queries[0], { email: "phone@example.com" });
+
+    const tenDigitRes = await apiRequest("/auth/login", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ identifier: "8090956226", password: "secret123" })
+    });
+    assert.equal(tenDigitRes.status, 200);
+
+    const plusRes = await apiRequest("/auth/login", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ identifier: "+91 80909 56226", password: "secret123" })
+    });
+    assert.equal(plusRes.status, 200);
+
+    // Missing passwordHash returns 401 instead of 500
+    User.findOne = () => ({ select: async () => ({ ...storedUser, passwordHash: undefined }) });
+    const corruptRes = await apiRequest("/auth/login", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ identifier: "phone@example.com", password: "secret123" })
+    });
+    assert.equal(corruptRes.status, 401);
+
+    // Missing JWT_SECRET returns 503 instead of 500
+    delete process.env.JWT_SECRET;
+    User.findOne = () => ({ select: async () => storedUser });
+    const noSecretLogin = await apiRequest("/auth/login", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ identifier: "phone@example.com", password: "secret123" })
+    });
+    assert.equal(noSecretLogin.status, 503);
+
+    const noSecretMe = await apiRequest("/auth/me", {
+      headers: { Authorization: "Bearer dummy-token" }
+    });
+    assert.equal(noSecretMe.status, 503);
+  } finally {
+    User.findOne = originalFindOne;
+    process.env.JWT_SECRET = originalSecret;
+  }
+});
+
+test("CORS allows both 5500 and 5501 dev origins and auth/me is not login-rate-limited", async () => {
+  for (const origin of ["http://localhost:5500", "http://127.0.0.1:5500", "http://localhost:5501", "http://127.0.0.1:5501"]) {
+    const preflight = await apiRequest("/auth/login", {
+      method: "OPTIONS",
+      headers: {
+        Origin: origin,
+        "Access-Control-Request-Method": "POST",
+        "Access-Control-Request-Headers": "content-type"
+      }
+    });
+    assert.equal(preflight.status, 204);
+    assert.equal(preflight.headers.get("access-control-allow-origin"), origin);
+  }
+
+  // Same-origin production POST (e.g. Vercel / Render) is allowed automatically
+  const sameOriginPreflight = await apiRequest("/auth/login", {
+    method: "OPTIONS",
+    headers: {
+      Origin: "https://dbs-store.vercel.app",
+      "X-Forwarded-Host": "dbs-store.vercel.app",
+      "X-Forwarded-Proto": "https",
+      "Access-Control-Request-Method": "POST",
+      "Access-Control-Request-Headers": "content-type"
+    }
+  });
+  assert.equal(sameOriginPreflight.status, 204);
+  assert.equal(sameOriginPreflight.headers.get("access-control-allow-origin"), "https://dbs-store.vercel.app");
+
+  // Untrusted cross-origin is still blocked
+  const blockedOrigin = await apiRequest("/auth/login", {
+    method: "OPTIONS",
+    headers: {
+      Origin: "https://evil.example.com",
+      "X-Forwarded-Host": "dbs-store.vercel.app",
+      "X-Forwarded-Proto": "https",
+      "Access-Control-Request-Method": "POST",
+      "Access-Control-Request-Headers": "content-type"
+    }
+  });
+  assert.equal(blockedOrigin.status, 403);
+
+  const token = jwt.sign({ sub: "test-user" }, process.env.JWT_SECRET);
+  for (let i = 0; i < 35; i += 1) {
+    const meResponse = await apiRequest("/auth/me", {
+      headers: { Authorization: `Bearer ${token}` }
+    });
+    assert.equal(meResponse.status, 200);
+  }
+});

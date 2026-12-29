@@ -58,11 +58,21 @@ let loadedProducts = [];
 async function adminRequest(path, options) {
   const token = localStorage.getItem("dbs_auth_token");
   if (!token) throw new Error("Sign in with an administrator account to view orders.");
-  const response = await fetch(`${adminApiBaseUrl()}/${path}`, {
-    ...options,
-    headers: { ...(options && options.headers), Authorization: `Bearer ${token}` }
-  });
-  const result = await response.json();
+  let response;
+  try {
+    response = await fetch(`${adminApiBaseUrl()}/${path}`, {
+      ...options,
+      headers: { ...(options && options.headers), Authorization: `Bearer ${token}` }
+    });
+  } catch {
+    throw new Error("Unable to reach the server. Please make sure the backend is running.");
+  }
+  let result = {};
+  try {
+    result = await response.json();
+  } catch {
+    result = {};
+  }
   if (!response.ok) throw new Error(result.message || "Unable to complete the request");
   return result;
 }

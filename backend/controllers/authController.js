@@ -2,6 +2,30 @@ const bcrypt = require("bcryptjs");
 const jwt = require("jsonwebtoken");
 const User = require("../models/User");
 
+const getJwtSecret = () => {
+  const secret = process.env.JWT_SECRET;
+  if (!secret || secret.length < 32) {
+    const error = new Error("Authentication service is not configured. Set JWT_SECRET (at least 32 characters).");
+    error.statusCode = 503;
+    throw error;
+  }
+  return secret;
+};
+
+const getPhoneCandidates = (identifier) => {
+  if (identifier.includes("@")) return [];
+  const digits = identifier.replace(/\D/g, "");
+  if (digits.length < 10 || digits.length > 15) return [];
+
+  const candidates = new Set([digits]);
+  if (digits.length === 10) {
+    candidates.add(`91${digits}`);
+  } else if (digits.length === 12 && digits.startsWith("91")) {
+    candidates.add(digits.slice(2));
+  }
+  return [...candidates];
+};
+
 const publicUser = (user) => ({
   id: user.id || user._id.toString(),
   name: user.name,
@@ -11,7 +35,7 @@ const publicUser = (user) => ({
 
 const createToken = (user) => jwt.sign(
   { sub: user.id || user._id.toString() },
-  process.env.JWT_SECRET,
+  getJwtSecret(),
   { expiresIn: "7d" }
 );
 
@@ -31,12 +55,14 @@ exports.register = async (req, res, next) => {
       });
     }
 
+    const tokenSecretCheck = getJwtSecret();
     const passwordHash = await bcrypt.hash(password, 12);
     const user = await User.create({ name, email, phone, passwordHash });
+    const token = jwt.sign({ sub: user.id || user._id.toString() }, tokenSecretCheck, { expiresIn: "7d" });
     res.status(201).json({
       success: true,
       message: "Account created successfully",
-      token: createToken(user),
+      token,
       user: publicUser(user)
     });
   } catch (error) {
@@ -57,11 +83,13 @@ exports.login = async (req, res, next) => {
     }
 
     const normalizedEmail = identifier.toLowerCase();
-    const normalizedPhone = identifier.replace(/\D/g, "");
-    const user = await User.findOne({
-      $or: [{ email: normalizedEmail }, { phone: normalizedPhone }]
-    }).select("+passwordHash");
-    if (!user || !(await bcrypt.compare(password, user.passwordHash))) {
+    const phoneCandidates = getPhoneCandidates(identifier);
+    const query = phoneCandidates.length
+      ? { $or: [{ email: normalizedEmail }, { phone: { $in: phoneCandidates } }] }
+      : { email: normalizedEmail };
+
+    const user = await User.findOne(query).select("+passwordHash");
+    if (!user || typeof user.passwordHash !== "string" || !(await bcrypt.compare(password, user.passwordHash))) {
       return res.status(401).json({ success: false, message: "Invalid email/phone or password" });
     }
 

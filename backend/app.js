@@ -13,22 +13,44 @@ const rateLimit = require("./middleware/rateLimit");
 const connectDatabase = require("./config/db");
 
 const app = express();
-const allowedOrigins = process.env.CORS_ORIGINS
-  ? process.env.CORS_ORIGINS.split(",").map((origin) => origin.trim()).filter(Boolean)
+app.set("trust proxy", 1);
+const normalizeOrigin = (value) => value.trim().replace(/\/$/, "");
+const envOrigins = process.env.CORS_ORIGINS
+  ? process.env.CORS_ORIGINS.split(",").map(normalizeOrigin).filter(Boolean)
   : [
+      "http://localhost:5500",
+      "http://127.0.0.1:5500",
       "http://localhost:5501",
       "http://127.0.0.1:5501",
       "http://localhost:5000",
       "http://127.0.0.1:5000"
     ];
+const platformOrigins = [
+  process.env.RENDER_EXTERNAL_URL,
+  process.env.VERCEL_URL ? `https://${process.env.VERCEL_URL}` : "",
+  process.env.VERCEL_PROJECT_PRODUCTION_URL ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}` : ""
+].filter(Boolean).map(normalizeOrigin);
+const allowedOrigins = [...new Set([...envOrigins, ...platformOrigins])];
 
-app.use(cors({
-  origin(origin, callback) {
-    if (!origin || allowedOrigins.includes(origin)) return callback(null, true);
-    const error = new Error("Origin is not allowed");
-    error.statusCode = 403;
-    callback(error);
+const isSameOriginRequest = (origin, req) => {
+  const forwardedHost = req.get("x-forwarded-host");
+  const host = (forwardedHost ? forwardedHost.split(",")[0] : req.get("host") || "").trim();
+  if (!host) return false;
+  const forwardedProto = req.get("x-forwarded-proto");
+  const protocol = (forwardedProto ? forwardedProto.split(",")[0] : req.protocol || "https").trim();
+  return origin === `${protocol}://${host}`;
+};
+
+app.use(cors((req, callback) => {
+  const rawOrigin = req.get("origin");
+  if (!rawOrigin) return callback(null, { origin: true });
+  const origin = normalizeOrigin(rawOrigin);
+  if (allowedOrigins.includes(origin) || isSameOriginRequest(origin, req)) {
+    return callback(null, { origin: true });
   }
+  const error = new Error("Origin is not allowed");
+  error.statusCode = 403;
+  return callback(error);
 }));
 app.get("/api/health", async (req, res) => {
   let databaseConnected = false;
@@ -59,7 +81,7 @@ app.use("/api", async (req, res, next) => {
 
 app.post("/api/payments/razorpay/webhook", express.raw({ type: "application/json" }), razorpayWebhook);
 app.use(express.json({ limit: "100kb" }));
-app.use("/api/auth", rateLimit({ limit: 30, windowMs: 15 * 60 * 1000 }), authRoutes);
+app.use("/api/auth", authRoutes);
 app.use("/api/admin", adminRoutes);
 app.use("/api/inquiries", rateLimit({ limit: 10, windowMs: 15 * 60 * 1000 }), inquiryRoutes);
 app.use("/api/installations", rateLimit({ limit: 10, windowMs: 15 * 60 * 1000 }), installationRoutes);

@@ -13,8 +13,18 @@ function getApiBaseUrl() {
 }
 
 async function requestApi(path, options) {
-  const response = await fetch(`${getApiBaseUrl()}/${path}`, options);
-  const result = await response.json();
+  let response;
+  try {
+    response = await fetch(`${getApiBaseUrl()}/${path}`, options);
+  } catch {
+    throw new Error("Unable to reach the server. Please try again.");
+  }
+  let result = {};
+  try {
+    result = await response.json();
+  } catch {
+    result = {};
+  }
   if (!response.ok) throw new Error(result.message || "The server could not complete the request");
   return result;
 }
@@ -2159,32 +2169,23 @@ async function revealAdminLinkForAdministrator() {
   };
 
   const currentUser = getCurrentUser();
-  let authenticatedEmail = typeof currentUser.email === "string"
-    ? currentUser.email.trim().toLowerCase()
-    : "";
-
-  if (typeof currentUser.email === "string"
-    && authenticatedEmail === "satyamkanshyakar@gmail.com") {
-    showAdminNavigation();
-  }
-
   try {
     const meResponse = await fetch(`${getApiBaseUrl()}/auth/me`, {
       headers: { Authorization: `Bearer ${token}` }
     });
     if (meResponse.ok) {
       const meResult = await meResponse.json();
-      authenticatedEmail = typeof meResult.user?.email === "string"
-        ? meResult.user.email.trim().toLowerCase()
-        : "";
-      if (authenticatedEmail === "satyamkanshyakar@gmail.com") {
+      if (meResult.user) {
         localStorage.setItem("dbs_current_user", JSON.stringify({
           ...currentUser,
           ...meResult.user
         }));
-        showAdminNavigation();
       }
-    } else if (![401, 403].includes(meResponse.status)) {
+    } else if (meResponse.status === 401) {
+      localStorage.removeItem("dbs_auth_token");
+      localStorage.removeItem("dbs_current_user");
+      return;
+    } else if (meResponse.status !== 403) {
       console.warn("Current account check failed:", meResponse.status);
     }
 
@@ -2193,18 +2194,11 @@ async function revealAdminLinkForAdministrator() {
     });
     if (adminResponse.ok) {
       showAdminNavigation();
-    } else if ([401, 403].includes(adminResponse.status)) {
-      if (authenticatedEmail === "satyamkanshyakar@gmail.com") {
-        showAdminNavigation();
-      }
-    } else {
+    } else if (![401, 403].includes(adminResponse.status)) {
       console.warn("Admin access check failed:", adminResponse.status);
     }
   } catch (error) {
     console.warn("Admin access check failed:", error);
-    if (authenticatedEmail === "satyamkanshyakar@gmail.com") {
-      showAdminNavigation();
-    }
   }
 }
 
