@@ -13,12 +13,24 @@ document.addEventListener("DOMContentLoaded", () => {
             : `${window.location.origin}/api`;
 
     async function sendAuthRequest(endpoint, payload) {
-        const response = await fetch(`${apiBase}/auth/${endpoint}`, {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify(payload)
-        });
-        const result = await response.json();
+        let response;
+        try {
+            response = await fetch(`${apiBase}/auth/${endpoint}`, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify(payload)
+            });
+        } catch {
+            throw new Error("Unable to reach the server. Please make sure the backend is running and try again.");
+        }
+
+        let result = {};
+        try {
+            result = await response.json();
+        } catch {
+            result = {};
+        }
+
         if (!response.ok) {
             throw new Error(result.message || "Unable to complete your request");
         }

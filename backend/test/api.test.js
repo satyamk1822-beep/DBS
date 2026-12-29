@@ -150,9 +150,12 @@ test("order total uses current catalog price instead of browser price", async ()
         name: "Test User",
         phone: "9876543210",
         address: "1 Main Street",
-        city: "Pune",
-        state: "MH",
-        pincode: "411001"
+        village: "Bariya",
+        district: "Ballia",
+        city: "Ballia",
+        state: "Uttar Pradesh",
+        country: "India",
+        pincode: "277201"
       },
       products: [{ id: 1, quantity: 2, price: 1 }]
     })
@@ -173,9 +176,12 @@ test("order rejects quantities above tracked stock", async () => {
         name: "Test User",
         phone: "9876543210",
         address: "1 Main Street",
-        city: "Pune",
-        state: "MH",
-        pincode: "411001"
+        village: "Bariya",
+        district: "Ballia",
+        city: "Ballia",
+        state: "Uttar Pradesh",
+        country: "India",
+        pincode: "277201"
       },
       products: [{ id: 1, quantity: 2 }]
     })
@@ -209,9 +215,12 @@ test("UPI orders use server prices and payment signatures are verified", async (
         name: "Test User",
         phone: "9876543210",
         address: "1 Main Street",
-        city: "Pune",
-        state: "MH",
-        pincode: "411001"
+        village: "Bariya",
+        district: "Ballia",
+        city: "Ballia",
+        state: "Uttar Pradesh",
+        country: "India",
+        pincode: "277201"
       },
       products: [{ id: 1, quantity: 2 }],
       paymentMethod: "UPI"
@@ -320,9 +329,12 @@ test("Bank Account orders use the secure gateway and are saved with the selected
         name: "Bank User",
         phone: "9876543210",
         address: "1 Main Street",
-        city: "Pune",
-        state: "MH",
-        pincode: "411001"
+        village: "Bariya",
+        district: "Ballia",
+        city: "Ballia",
+        state: "Uttar Pradesh",
+        country: "India",
+        pincode: "277201"
       },
       products: [{ id: 1, quantity: 1 }],
       paymentMethod: "Bank Account"
@@ -586,4 +598,383 @@ test("health and API routes ensure database connectivity and return 503 on failu
     databaseConnected = originalDatabaseConnected;
     Product.find = originalFind;
   }
+});
+
+test("phone login matches 10-digit and 91-prefixed numbers and email login avoids empty phone match", async () => {
+  const originalFindOne = User.findOne;
+  const originalSecret = process.env.JWT_SECRET;
+  const queries = [];
+  const bcrypt = require("bcryptjs");
+  const passwordHash = await bcrypt.hash("secret123", 4);
+  const storedUser = {
+    id: "phone-user",
+    _id: { toString: () => "phone-user" },
+    name: "Phone User",
+    email: "phone@example.com",
+    phone: "918090956226",
+    passwordHash
+  };
+
+  try {
+    User.findOne = (query) => {
+      queries.push(query);
+      return {
+        select: async () => {
+          if (query.email === storedUser.email) return storedUser;
+          if (query.$or && query.$or.some((clause) => clause.email === storedUser.email
+            || (clause.phone && clause.phone.$in && clause.phone.$in.includes(storedUser.phone)))) {
+            return storedUser;
+          }
+          return null;
+        }
+      };
+    };
+
+    const emailRes = await apiRequest("/auth/login", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ identifier: "phone@example.com", password: "secret123" })
+    });
+    assert.equal(emailRes.status, 200);
+    assert.deepEqual(queries[0], { email: "phone@example.com" });
+
+    const tenDigitRes = await apiRequest("/auth/login", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ identifier: "8090956226", password: "secret123" })
+    });
+    assert.equal(tenDigitRes.status, 200);
+
+    const plusRes = await apiRequest("/auth/login", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ identifier: "+91 80909 56226", password: "secret123" })
+    });
+    assert.equal(plusRes.status, 200);
+
+    // Missing passwordHash returns 401 instead of 500
+    User.findOne = () => ({ select: async () => ({ ...storedUser, passwordHash: undefined }) });
+    const corruptRes = await apiRequest("/auth/login", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ identifier: "phone@example.com", password: "secret123" })
+    });
+    assert.equal(corruptRes.status, 401);
+
+    // Missing JWT_SECRET returns 503 instead of 500
+    delete process.env.JWT_SECRET;
+    User.findOne = () => ({ select: async () => storedUser });
+    const noSecretLogin = await apiRequest("/auth/login", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ identifier: "phone@example.com", password: "secret123" })
+    });
+    assert.equal(noSecretLogin.status, 503);
+
+    const noSecretMe = await apiRequest("/auth/me", {
+      headers: { Authorization: "Bearer dummy-token" }
+    });
+    assert.equal(noSecretMe.status, 503);
+  } finally {
+    User.findOne = originalFindOne;
+    process.env.JWT_SECRET = originalSecret;
+  }
+});
+
+test("CORS allows both 5500 and 5501 dev origins and auth/me is not login-rate-limited", async () => {
+  for (const origin of ["http://localhost:5500", "http://127.0.0.1:5500", "http://localhost:5501", "http://127.0.0.1:5501"]) {
+    const preflight = await apiRequest("/auth/login", {
+      method: "OPTIONS",
+      headers: {
+        Origin: origin,
+        "Access-Control-Request-Method": "POST",
+        "Access-Control-Request-Headers": "content-type"
+      }
+    });
+    assert.equal(preflight.status, 204);
+    assert.equal(preflight.headers.get("access-control-allow-origin"), origin);
+  }
+
+  // Same-origin production POST (e.g. Vercel / Render) is allowed automatically
+  const sameOriginPreflight = await apiRequest("/auth/login", {
+    method: "OPTIONS",
+    headers: {
+      Origin: "https://dbs-store.vercel.app",
+      "X-Forwarded-Host": "dbs-store.vercel.app",
+      "X-Forwarded-Proto": "https",
+      "Access-Control-Request-Method": "POST",
+      "Access-Control-Request-Headers": "content-type"
+    }
+  });
+  assert.equal(sameOriginPreflight.status, 204);
+  assert.equal(sameOriginPreflight.headers.get("access-control-allow-origin"), "https://dbs-store.vercel.app");
+
+  // Untrusted cross-origin is still blocked
+  const blockedOrigin = await apiRequest("/auth/login", {
+    method: "OPTIONS",
+    headers: {
+      Origin: "https://evil.example.com",
+      "X-Forwarded-Host": "dbs-store.vercel.app",
+      "X-Forwarded-Proto": "https",
+      "Access-Control-Request-Method": "POST",
+      "Access-Control-Request-Headers": "content-type"
+    }
+  });
+  assert.equal(blockedOrigin.status, 403);
+
+  const token = jwt.sign({ sub: "test-user" }, process.env.JWT_SECRET);
+  for (let i = 0; i < 35; i += 1) {
+    const meResponse = await apiRequest("/auth/me", {
+      headers: { Authorization: `Bearer ${token}` }
+    });
+    assert.equal(meResponse.status, 200);
+  }
+});
+
+test("forgot-password and reset-password securely hash tokens, update password, and invalidate old JWTs", async () => {
+  const bcrypt = require("bcryptjs");
+  const mailer = require("../services/mailer");
+  const originalFindOne = User.findOne;
+  const originalFindById = User.findById;
+  const originalIsConfigured = mailer.isConfigured;
+  const originalSendEmail = mailer.sendPasswordResetEmail;
+  const originalNodeEnv = process.env.NODE_ENV;
+
+  let savedUser = {
+    id: "reset-user",
+    _id: { toString: () => "reset-user" },
+    name: "Reset User",
+    email: "reset@example.com",
+    phone: "9876543210",
+    passwordHash: await bcrypt.hash("oldPassword1", 4),
+    resetPasswordTokenHash: "",
+    resetPasswordExpiresAt: null,
+    passwordChangedAt: null,
+    async save() {}
+  };
+  let sentResetUrl = "";
+
+  try {
+    mailer.isConfigured = () => true;
+    mailer.sendPasswordResetEmail = async ({ to, resetUrl }) => {
+      assert.equal(to, savedUser.email);
+      sentResetUrl = resetUrl;
+    };
+
+    User.findOne = (filter) => ({
+      select: async () => {
+        if (filter.email === savedUser.email) return savedUser;
+        if (filter.resetPasswordTokenHash
+          && filter.resetPasswordTokenHash === savedUser.resetPasswordTokenHash
+          && savedUser.resetPasswordExpiresAt
+          && savedUser.resetPasswordExpiresAt > new Date()) {
+          return savedUser;
+        }
+        return null;
+      }
+    });
+
+    // Rejects invalid email
+    const badEmailRes = await apiRequest("/auth/forgot-password", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ email: "not-an-email" })
+    });
+    assert.equal(badEmailRes.status, 400);
+
+    // Returns generic 200 for unknown email (no enumeration)
+    const unknownRes = await apiRequest("/auth/forgot-password", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ email: "missing@example.com" })
+    });
+    assert.equal(unknownRes.status, 200);
+    assert.equal(sentResetUrl, "");
+
+    // Generates hashed token and sends reset link containing raw token
+    const forgotRes = await apiRequest("/auth/forgot-password", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ email: savedUser.email })
+    });
+    assert.equal(forgotRes.status, 200);
+    const forgotBody = await forgotRes.json();
+    assert.equal(forgotBody.token, undefined);
+    assert.ok(sentResetUrl.includes("/reset-password.html?token="));
+    const rawToken = new URL(sentResetUrl).searchParams.get("token");
+    assert.match(rawToken, /^[a-f0-9]{64}$/);
+    const expectedHash = crypto.createHash("sha256").update(rawToken).digest("hex");
+    assert.equal(savedUser.resetPasswordTokenHash, expectedHash);
+    assert.ok(savedUser.resetPasswordExpiresAt > new Date());
+
+    // Rejects malformed token and short password
+    const badTokenRes = await apiRequest("/auth/reset-password", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ token: "bad", password: "newPassword1" })
+    });
+    assert.equal(badTokenRes.status, 400);
+
+    const shortPassRes = await apiRequest("/auth/reset-password", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ token: rawToken, password: "123" })
+    });
+    assert.equal(shortPassRes.status, 400);
+
+    // Capture a JWT issued before password reset
+    const oldToken = jwt.sign(
+      { sub: "reset-user", iat: Math.floor(Date.now() / 1000) - 60 },
+      process.env.JWT_SECRET
+    );
+
+    // Resets password and clears single-use token
+    const resetRes = await apiRequest("/auth/reset-password", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ token: rawToken, password: "newPassword1" })
+    });
+    assert.equal(resetRes.status, 200);
+    assert.equal(await bcrypt.compare("newPassword1", savedUser.passwordHash), true);
+    assert.equal(savedUser.resetPasswordTokenHash, "");
+    assert.equal(savedUser.resetPasswordExpiresAt, null);
+    assert.ok(savedUser.passwordChangedAt instanceof Date);
+
+    // Reusing the same token fails
+    const reuseRes = await apiRequest("/auth/reset-password", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ token: rawToken, password: "anotherPassword1" })
+    });
+    assert.equal(reuseRes.status, 400);
+
+    // Old JWT issued before passwordChangedAt is rejected
+    User.findById = () => ({ select: async () => savedUser });
+    const oldTokenRes = await apiRequest("/auth/me", {
+      headers: { Authorization: `Bearer ${oldToken}` }
+    });
+    assert.equal(oldTokenRes.status, 401);
+
+    // Production without SMTP returns 503
+    mailer.isConfigured = () => false;
+    process.env.NODE_ENV = "production";
+    const unconfiguredRes = await apiRequest("/auth/forgot-password", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ email: savedUser.email })
+    });
+    assert.equal(unconfiguredRes.status, 503);
+  } finally {
+    User.findOne = originalFindOne;
+    User.findById = originalFindById;
+    mailer.isConfigured = originalIsConfigured;
+    mailer.sendPasswordResetEmail = originalSendEmail;
+    if (originalNodeEnv === undefined) delete process.env.NODE_ENV;
+    else process.env.NODE_ENV = originalNodeEnv;
+  }
+});
+
+test("orders validate real Mongoose schema (including string ah) and enforce Bariya, Ballia, UP delivery", async () => {
+  const notDeliverableMessage = "Sorry! Delivery is currently available only in Bariya Village, Ballia, Uttar Pradesh. Your location is outside our delivery service area.";
+
+  // Real Mongoose validation succeeds for product subdocuments with `type` and string/number `ah`
+  const orderDoc = new Order({
+    orderId: "DBSSCHEMA1",
+    customer: {
+      name: "Shreya",
+      phone: "9876543210",
+      email: "shreya@example.com",
+      address: "Near Temple",
+      village: "Bariya",
+      district: "Ballia",
+      city: "Ballia",
+      state: "Uttar Pradesh",
+      country: "India",
+      pincode: "277201"
+    },
+    products: [
+      { id: 1, model: "MXTT 1860N", brand: "Livfast", category: "Battery", type: "Inverter Battery", ah: "150", warranty: "36+24*", containerType: "TT", price: 13532, quantity: 1 },
+      { id: 2, model: "MXTT 2666", brand: "Livfast", category: "Battery", type: "Inverter Battery", ah: "230Ah", warranty: "66 Months", containerType: "Tall Tubular", price: 20988, quantity: 1 }
+    ],
+    total: 34720,
+    paymentMethod: "Cash on Delivery"
+  });
+  await orderDoc.validate();
+
+  // Case-insensitive valid location with "UP" shorthand is allowed and normalized
+  const validRes = await apiRequest("/orders", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      customer: {
+        name: "Shreya",
+        phone: "9876543210",
+        address: "Near Primary School",
+        village: "bariya",
+        district: "ballia",
+        state: "up",
+        country: "India",
+        pincode: "277201"
+      },
+      products: [{ id: 1, quantity: 1 }],
+      paymentMethod: "Cash on Delivery"
+    })
+  });
+  assert.equal(validRes.status, 201);
+  assert.equal(createdOrder.customer.village, "Bariya");
+  assert.equal(createdOrder.customer.district, "Ballia");
+  assert.equal(createdOrder.customer.state, "Uttar Pradesh");
+
+  // Unsupported locations are blocked with exact message
+  const blockedCases = [
+    { label: "other village in Ballia", village: "Rasra", district: "Ballia", state: "Uttar Pradesh", country: "India" },
+    { label: "other district in UP", village: "Bariya", district: "Varanasi", state: "Uttar Pradesh", country: "India" },
+    { label: "other state", village: "Bariya", district: "Ballia", state: "Bihar", country: "India" },
+    { label: "other country", village: "Bariya", district: "Ballia", state: "Uttar Pradesh", country: "Nepal" }
+  ];
+
+  for (const testCase of blockedCases) {
+    const res = await apiRequest("/orders", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        customer: {
+          name: "Test Buyer",
+          phone: "9876543210",
+          address: "Main Road",
+          village: testCase.village,
+          district: testCase.district,
+          state: testCase.state,
+          country: testCase.country,
+          pincode: "277201"
+        },
+        products: [{ id: 1, quantity: 1 }],
+        paymentMethod: "Cash on Delivery"
+      })
+    });
+    assert.equal(res.status, 400, testCase.label);
+    const body = await res.json();
+    assert.equal(body.deliverable, false, testCase.label);
+    assert.equal(body.message, notDeliverableMessage, testCase.label);
+  }
+
+  // Incomplete / invalid address details return 400
+  const incompleteRes = await apiRequest("/orders", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      customer: {
+        name: "Test Buyer",
+        phone: "12345",
+        address: "Main Road",
+        village: "",
+        district: "Ballia",
+        state: "Uttar Pradesh",
+        pincode: "2772"
+      },
+      products: [{ id: 1, quantity: 1 }],
+      paymentMethod: "Cash on Delivery"
+    })
+  });
+  assert.equal(incompleteRes.status, 400);
 });
